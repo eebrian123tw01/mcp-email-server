@@ -127,6 +127,48 @@ async def test_classic_provider_maps_query_and_bounded_snapshot_contract() -> No
 
 
 @pytest.mark.asyncio
+async def test_classic_provider_routes_pop3_metadata_through_handler_branch() -> None:
+    response = EmailMetadataPageResponse(
+        page=1,
+        page_size=1,
+        before=None,
+        since=None,
+        subject=None,
+        emails=[],
+        total=0,
+    )
+    handler = MagicMock()
+    handler.incoming_client.email_server.protocol = "pop3"
+    handler.incoming_client.get_emails_metadata = AsyncMock(
+        side_effect=AssertionError("POP3 metadata must not use the IMAP client")
+    )
+    handler.get_emails_metadata = AsyncMock(return_value=response)
+    provider = ClassicMetadataProvider(handler)
+    query = ListEmailMetadataQuery(account_name="work", page_size=1, mailbox="INBOX")
+    account = MetadataAccountSnapshot(account_name="work", mode="managed", allowed_senders=())
+
+    assert await provider.list_metadata(query, account) is response
+    handler.get_emails_metadata.assert_awaited_once_with(
+        page=1,
+        page_size=1,
+        before=None,
+        since=None,
+        subject=None,
+        from_address=None,
+        to_address=None,
+        order="desc",
+        mailbox="INBOX",
+        seen=None,
+        flagged=None,
+        answered=None,
+        body=None,
+        text=None,
+        has_attachment=None,
+    )
+    handler.incoming_client.get_emails_metadata.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["list", "state", "snapshot"])
 @pytest.mark.parametrize("exception_type", [OSError, RuntimeError, ValueError])
 async def test_classic_provider_sanitizes_transport_exceptions(

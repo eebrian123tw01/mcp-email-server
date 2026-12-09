@@ -96,6 +96,27 @@ class ClassicMetadataProvider:
         query: ListEmailMetadataQuery,
         account: MetadataAccountSnapshot,
     ) -> EmailMetadataPageResponse:
+        if self._handler.incoming_client.email_server.protocol == "pop3":
+            return await _bounded_provider_call(
+                self._handler.get_emails_metadata(
+                    page=query.page,
+                    page_size=query.page_size,
+                    before=query.before,
+                    since=query.since,
+                    subject=query.subject,
+                    from_address=query.from_address,
+                    to_address=query.to_address,
+                    order=query.order,
+                    mailbox=query.mailbox,
+                    seen=query.seen,
+                    flagged=query.flagged,
+                    answered=query.answered,
+                    body=query.body,
+                    text=query.text,
+                    has_attachment=query.has_attachment,
+                )
+            )
+
         total, email_dicts = await _bounded_provider_call(
             self._handler.incoming_client.get_emails_metadata(
                 page=query.page,
