@@ -6,12 +6,15 @@ import pytest
 
 from mcp_email_server.config import EmailServer, EmailSettings
 from mcp_email_server.emails.pop3 import Pop3Client, Pop3Error
+from mcp_email_server.log import logger
 from mcp_email_server.web_ui.models import EndpointInput
 
 
 class FakePop3:
-    def __init__(self) -> None:
+    def __init__(self, messages: int = 2) -> None:
+        self.messages = messages
         self.retrieved: list[int] = []
+        self.top_retrieved: list[int] = []
         self.quit_count = 0
 
     def user(self, _user: str) -> bytes:
@@ -20,12 +23,23 @@ class FakePop3:
     def pass_(self, _password: str) -> bytes:
         return b"+OK"
 
+    def stat(self) -> tuple[bytes, int, int]:
+        return b"+OK", self.messages, self.messages * 10
+
     def uidl(self) -> tuple[bytes, list[bytes], int]:
-        return b"+OK", [b"1 first", b"2 second"], 20
+        if self.messages == 2:
+            uidls = ["first", "second"]
+        else:
+            uidls = [f"uidl-{number}" for number in range(1, self.messages + 1)]
+        return b"+OK", [f"{number} {uidl}".encode() for number, uidl in enumerate(uidls, 1)], self.messages * 10
 
     def retr(self, number: int) -> tuple[bytes, list[bytes], int]:
         self.retrieved.append(number)
         return b"+OK", [f"Subject: {number}\r\n\r\nbody {number}".encode()], 20
+
+    def top(self, number: int, _lines: int) -> tuple[bytes, list[bytes], int]:
+        self.top_retrieved.append(number)
+        return b"+OK", [f"Subject: {number}\r\nFrom: sender@example.test\r\n".encode()], 20
 
     def quit(self) -> bytes:
         self.quit_count += 1
@@ -100,8 +114,13 @@ def test_managed_ui_endpoint_accepts_pop3_and_preserves_tls_validation() -> None
     assert endpoint.summary().protocol == "pop3"
     with pytest.raises(ValueError, match="mutually exclusive"):
         EndpointInput(
-            protocol="pop3", host="pop.example", port=110,
-            use_ssl=True, start_ssl=True, verify_ssl=True, user_name="u",
+            protocol="pop3",
+            host="pop.example",
+            port=110,
+            use_ssl=True,
+            start_ssl=True,
+            verify_ssl=True,
+            user_name="u",
         )
 
 
@@ -117,3 +136,115 @@ def test_pop3_authentication_error_is_bounded(monkeypatch: pytest.MonkeyPatch) -
         import asyncio
 
         asyncio.run(client.poll())
+
+
+@pytest.mark.asyncio
+async def test_pop3_stat_failure_logs_only_stage_and_exception_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class StatFailure(FakePop3):
+        def stat(self) -> tuple[bytes, int, int]:
+            raise poplib.error_proto(b"-ERR secret-provider-detail")
+
+    records: list[str] = []
+    sink_id = logger.add(lambda message: records.append(str(message)), level="WARNING")
+    try:
+        monkeypatch.setattr("mcp_email_server.emails.pop3._open", lambda _server: StatFailure())
+        with pytest.raises(Pop3Error, match="mailbox inventory failed"):
+            await Pop3Client(server()).poll()
+    finally:
+        logger.remove(sink_id)
+
+    logged = "".join(records)
+    assert "POP3 STAT/UIDL stage failed" in logged
+    assert "error_proto" in logged
+    assert "secret-provider-detail" not in logged
+
+
+@pytest.mark.asyncio
+async def test_pop3_metadata_uses_headers_without_message_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakePop3()
+    monkeypatch.setattr("mcp_email_server.emails.pop3._open", lambda _server: fake)
+    client = Pop3Client(server())
+
+    metadata = await client.poll_metadata()
+
+    assert [uidl for uidl, _raw in metadata] == ["second", "first"]
+    assert all(b"body" not in raw for _uidl, raw in metadata)
+    assert fake.retrieved == []
+
+
+@pytest.mark.asyncio
+async def test_pop3_metadata_fetches_bounded_batches_and_eventually_covers_uidls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakePop3(messages=5)
+    monkeypatch.setattr("mcp_email_server.emails.pop3._open", lambda _server: fake)
+    client = Pop3Client(server())
+
+    first = await client.poll_metadata(batch_size=2)
+    second = await client.poll_metadata(batch_size=2)
+    third = await client.poll_metadata(batch_size=2)
+    fourth = await client.poll_metadata(batch_size=2)
+
+    assert [uidl for uidl, _raw in first] == ["uidl-5", "uidl-4"]
+    assert [uidl for uidl, _raw in second] == ["uidl-3", "uidl-2"]
+    assert [uidl for uidl, _raw in third] == ["uidl-1"]
+    assert fourth == []
+    assert fake.top_retrieved == [5, 4, 3, 2, 1]
+    assert fake.retrieved == []
+
+
+@pytest.mark.asyncio
+async def test_pop3_metadata_ascending_batch_preserves_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakePop3(messages=3)
+    monkeypatch.setattr("mcp_email_server.emails.pop3._open", lambda _server: fake)
+    client = Pop3Client(server())
+
+    metadata = await client.poll_metadata(batch_size=2, order="asc")
+
+    assert [uidl for uidl, _raw in metadata] == ["uidl-1", "uidl-2"]
+    assert fake.top_retrieved == [1, 2]
+
+
+    import time
+    from dataclasses import replace
+
+    from mcp_email_server.emails import pop3 as pop3_module
+
+    class SlowTop(FakePop3):
+        def top(self, _number: int, _lines: int) -> tuple[bytes, list[bytes], int]:
+            time.sleep(0.05)
+            return super().top(_number, _lines)
+
+    monkeypatch.setattr(
+        pop3_module,
+        "APPLICATION_LIMITS",
+        replace(pop3_module.APPLICATION_LIMITS, provider_timeout_seconds=0.001),
+    )
+    monkeypatch.setattr(pop3_module, "_open", lambda _server: SlowTop())
+    with pytest.raises(Pop3Error, match=r"stage=metadata deadline; exception=TimeoutError") as failure:
+        await Pop3Client(server()).poll_metadata()
+    assert "provider" not in str(failure.value)
+
+
+@pytest.mark.asyncio
+async def test_pop3_stat_timeout_has_metadata_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+    from dataclasses import replace
+
+    from mcp_email_server.emails import pop3 as pop3_module
+
+    class SlowStat(FakePop3):
+        def stat(self) -> tuple[bytes, int, int]:
+            time.sleep(0.05)
+            return super().stat()
+
+    monkeypatch.setattr(
+        pop3_module,
+        "APPLICATION_LIMITS",
+        replace(pop3_module.APPLICATION_LIMITS, provider_timeout_seconds=0.001),
+    )
+    monkeypatch.setattr(pop3_module, "_open", lambda _server: SlowStat())
+    with pytest.raises(Pop3Error, match="timed out"):
+        await Pop3Client(server()).poll()

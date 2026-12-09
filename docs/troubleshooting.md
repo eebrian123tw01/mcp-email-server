@@ -610,7 +610,28 @@ only for a trusted local endpoint with a known self-signed certificate.
 For ProtonMail Bridge, copy the host, ports, username, and password shown by the
 bridge rather than using the normal account password.
 
-## PGP/MIME mail has an empty body
+## POP3 metadata listing stalls or reports `provider_failure`
+
+POP3 metadata listing uses a bounded provider deadline and polls at most one
+request's `page_size` unseen UIDLs. It uses `TOP` only (never `RETR` for the
+metadata request), in the requested order; repeat the same metadata request to
+cover remaining UIDLs. UIDL cursor state is process-local, and a successful
+batch advances it only after all of that batch's `TOP` calls succeed. It records
+only sanitized stage diagnostics. When debug logging is enabled, the stages are DNS/connect,
+greeting, optional STARTTLS, authentication, `STAT`, `UIDL`, header metadata
+(`TOP`), and parsing. A warning identifies the failed stage and exception type;
+it never includes credentials, provider response text, message headers, UIDLs, or
+body content. The `provider_failure` returned to an MCP client includes only
+`stage=<fixed-stage>; exception=<exception-type>` so use that safe detail (and
+local server logs) to distinguish DNS/connect, greeting or TLS, authentication,
+mailbox inventory, header retrieval, deadline, and parsing failures.
+
+Check the endpoint's DNS and port, then confirm its TLS mode matches the table
+above. If the failure persists, provide the application version and the
+sanitized stage/exception-type lines with timestamps. Do not include usernames,
+passwords, authentication payloads, UIDLs, message data, or raw server
+responses.
+
 
 If `get_emails_content` reports `pgp_status: disabled`, use local MCP stdio and
 [enable local PGP/MIME decryption](configuration.md#local-pgpmime-decryption)

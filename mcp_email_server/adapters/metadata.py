@@ -34,6 +34,7 @@ from mcp_email_server.emails.classic import (
     MetadataPayloadTooLargeError,
 )
 from mcp_email_server.emails.models import EmailMetadata, EmailMetadataPageResponse, MailboxInfo
+from mcp_email_server.emails.pop3 import Pop3Error
 from mcp_email_server.imap_keywords import ImapKeywordRegistry
 from mcp_email_server.metadata_index import IndexedIncrementalBaseline, MetadataIndex, MetadataIndexError
 
@@ -50,8 +51,9 @@ async def _bounded_provider_call(awaitable: Awaitable[_T]) -> _T:
     except (MetadataPayloadTooLargeError, MetadataProviderObservationError, MetadataQueryTooBroadError):
         raise
     except Exception as exc:
+        detail = f" ({exc.safe_detail})" if isinstance(exc, Pop3Error) else ""
         raise MetadataProviderError(
-            "provider_failure: metadata provider request failed",
+            f"provider_failure: metadata provider request failed{detail}",
             diagnostic=exc,
         ) from None
 

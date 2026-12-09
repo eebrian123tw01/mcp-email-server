@@ -744,12 +744,17 @@ client, so repeated polls do not return the same message. Polling never issues
 `DELE`; messages remain on the server by default.
 
 POP3 has no folders, flags, server-side search, or organization operations. The
-read tools expose only `INBOX`; supported subject, sender, recipient, date, body,
-text, and attachment filters are applied locally after retrieval. Flag filters,
-mailbox mutations, move/archive, and mailbox creation are rejected with an
-explicit POP3 limitation rather than being sent as IMAP commands. UIDL state is
-process-local, so restarting the server may cause already observed messages to
-be returned again.
+read tools expose only `INBOX`; subject, sender, recipient, and date filters
+are applied locally to header metadata retrieved with `TOP` (message bodies are
+not downloaded for metadata listing). Each metadata request polls at most its
+`page_size` unseen UIDLs, newest-first by default (or oldest-first for `order =
+"asc"`); repeat the request to cover later UIDLs. This bounded polling is
+process-local and does not change the server mailbox. Body, text, and attachment
+filters are rejected for POP3 metadata requests; use the content tool for body
+retrieval. Flag filters, mailbox mutations, move/archive, and mailbox creation
+are rejected with an explicit POP3 limitation rather than being sent as IMAP
+commands. UIDL state is process-local, so restarting the server may cause
+already observed messages to be returned again.
 
 ## IMAP-only accounts
 

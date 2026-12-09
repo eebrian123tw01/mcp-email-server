@@ -15,6 +15,8 @@ from mcp_email_server.emails.models import (
     EmailMetadata,
     EmailMetadataPageResponse,
 )
+from mcp_email_server.emails.pop3 import Pop3Error
+from mcp_email_server.log import logger
 
 
 @pytest.fixture
@@ -43,6 +45,50 @@ def email_settings():
 @pytest.fixture
 def classic_handler(email_settings):
     return ClassicEmailHandler(email_settings)
+
+
+@pytest.mark.asyncio
+async def test_pop3_metadata_parse_failure_logs_sanitized_stage(email_settings) -> None:
+    settings = email_settings.model_copy(
+        update={
+            "incoming": email_settings.incoming.model_copy(update={"protocol": "pop3"}),
+        }
+    )
+    handler = ClassicEmailHandler(settings)
+    assert handler.incoming_client.pop3_client is not None
+    handler.incoming_client.pop3_client.poll_metadata = AsyncMock(return_value=[("uidl", b"message-secret")])
+    handler.incoming_client._parse_headers = MagicMock(side_effect=ValueError("raw-header-secret"))
+
+    records: list[str] = []
+    sink_id = logger.add(lambda message: records.append(str(message)), level="WARNING")
+    try:
+        with pytest.raises(Pop3Error, match=r"stage=metadata parsing; exception=ValueError") as failure:
+            await handler._get_pop3_metadata(
+                1,
+                10,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "desc",
+                "INBOX",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+    finally:
+        logger.remove(sink_id)
+
+    logged = "".join(records)
+    assert "POP3 metadata parsing stage failed" in logged
+    assert "ValueError" in logged
+    assert "raw-header-secret" not in logged
+    assert "raw-header-secret" not in str(failure.value)
 
 
 def test_sender_identity_quotes_rfc5322_display_name_and_keeps_envelope_address(

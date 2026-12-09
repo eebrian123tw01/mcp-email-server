@@ -89,7 +89,7 @@ from mcp_email_server.emails.models import (
     EmailMetadataPageResponse,
     MailboxInfo,
 )
-from mcp_email_server.emails.pop3 import Pop3Client
+from mcp_email_server.emails.pop3 import Pop3Client, Pop3Error
 from mcp_email_server.log import log_safe_failure, logger
 
 # GB2312 labels decode as GB18030, including in encoded-word headers (see charsets).
@@ -4708,17 +4708,29 @@ class ClassicEmailHandler(EmailHandler):
             raise ValueError("POP3 exposes only the INBOX mailbox")
         if any(value is not None for value in (seen, flagged, answered)):
             raise ValueError("POP3 does not provide IMAP message flags")
+        if body or text or has_attachment is not None:
+            raise ValueError("POP3 metadata supports header filters only; message-body filters require retrieval")
         if order not in ("asc", "desc"):
             raise ValueError("order must be 'asc' or 'desc'")
-        messages = await self.incoming_client.pop3_client.poll()
+        messages = await self.incoming_client.pop3_client.poll_metadata(batch_size=page_size, order=order)
         rows: list[dict[str, Any]] = []
         for uidl, raw in messages:
-            header_end = raw.find(b"\r\n\r\n")
-            header_bytes = raw if header_end < 0 else raw[: header_end + 4]
-            metadata = self.incoming_client._parse_headers(uidl, header_bytes)
-            if metadata is None:
-                continue
-            parsed = BytesParser(policy=default).parsebytes(raw)
+            try:
+                header_end = raw.find(b"\r\n\r\n")
+                header_bytes = raw if header_end < 0 else raw[: header_end + 4]
+                metadata = self.incoming_client._parse_headers(uidl, header_bytes)
+                if metadata is None:
+                    continue
+                parsed = BytesParser(policy=default).parsebytes(raw)
+            except (asyncio.CancelledError, KeyboardInterrupt):
+                raise
+            except Exception as exc:
+                log_safe_failure("POP3 metadata parsing stage failed", exc)
+                raise Pop3Error(
+                    "POP3 metadata parsing failed",
+                    stage="metadata parsing",
+                    exception_type=type(exc).__name__,
+                ) from None
             sender = metadata["from"]
             recipients = metadata.get("to", [])
             if allowed_senders and not sender_allowed(sender, allowed_senders):
@@ -4753,8 +4765,6 @@ class ClassicEmailHandler(EmailHandler):
                 part.get_filename() for part in parsed.walk() if isinstance(part.get_filename(), str)
             ]
             rows.append(metadata)
-        if order == "asc":
-            rows.reverse()
         start = (page - 1) * page_size
         return len(rows), rows[start : start + page_size]
 

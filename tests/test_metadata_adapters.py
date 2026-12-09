@@ -24,6 +24,7 @@ from mcp_email_server.application.metadata import (
 )
 from mcp_email_server.config import EmailServer, EmailSettings
 from mcp_email_server.emails.models import EmailMetadataPageResponse, MailboxInfo
+from mcp_email_server.emails.pop3 import Pop3Error
 from mcp_email_server.metadata_index import IndexedMailboxSnapshot, MetadataIndexError
 
 NOW = datetime(2026, 7, 22, 4, 0, tzinfo=UTC)
@@ -199,6 +200,26 @@ async def test_classic_provider_sanitizes_transport_exceptions(
             await provider.mailbox_snapshot("INBOX")
 
     assert "provider-controlled" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_classic_provider_returns_only_safe_pop3_diagnostic() -> None:
+    handler = MagicMock()
+    handler.incoming_client.get_emails_metadata = AsyncMock(
+        side_effect=Pop3Error(
+            "POP3 header metadata retrieval failed",
+            stage="TOP",
+            exception_type="error_proto",
+        )
+    )
+    provider = ClassicMetadataProvider(handler)
+
+    with pytest.raises(MetadataProviderError, match=r"stage=TOP; exception=error_proto") as exc_info:
+        await provider.list_metadata(
+            ListEmailMetadataQuery(account_name="work"),
+            MetadataAccountSnapshot(account_name="work", mode="managed", allowed_senders=()),
+        )
+    assert "provider response" not in str(exc_info.value)
 
 
 @pytest.mark.asyncio
