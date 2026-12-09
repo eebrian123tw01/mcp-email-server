@@ -43,6 +43,7 @@ from mcp_email_server.bootstrap import (
 )
 from mcp_email_server.config import (
     EmailSettings,
+    IncomingProtocol,
     LegacyCredentialMigrationLoadError,
     LegacyCredentialMigrationStoreError,
     ProviderSettings,
@@ -250,6 +251,7 @@ class LocalManagementBackend:
                 use_ssl=account.incoming.use_ssl,
                 start_ssl=account.incoming.start_ssl,
                 verify_ssl=account.incoming.verify_ssl,
+                protocol=account.incoming.protocol,
             ),
             incoming_secret_source=incoming_source,
             outgoing=EndpointSummary(
@@ -346,8 +348,12 @@ class LocalManagementBackend:
         email_address = os.getenv("MCP_EMAIL_SERVER_EMAIL_ADDRESS")
         if not email_address or not cls._environment_key_exists("MCP_EMAIL_SERVER_PASSWORD"):
             return None
-        imap_host = os.getenv("MCP_EMAIL_SERVER_IMAP_HOST")
-        if not imap_host:
+        incoming_protocol_raw = os.getenv("MCP_EMAIL_SERVER_INCOMING_PROTOCOL", "imap").strip().lower()
+        if incoming_protocol_raw not in ("imap", "pop3"):
+            raise ManagementError("Effective legacy environment account has invalid incoming protocol")
+        incoming_protocol: IncomingProtocol = incoming_protocol_raw
+        incoming_host = os.getenv("MCP_EMAIL_SERVER_POP3_HOST") if incoming_protocol == "pop3" else os.getenv("MCP_EMAIL_SERVER_IMAP_HOST")
+        if not incoming_host:
             return None
         account_name = os.getenv("MCP_EMAIL_SERVER_ACCOUNT_NAME", "default")
         full_name = os.getenv("MCP_EMAIL_SERVER_FULL_NAME", email_address.split("@")[0])
@@ -360,7 +366,15 @@ class LocalManagementBackend:
                 email_address=email_address,
                 user_name=user_name,
                 password=_PREVIEW_REDACTED,
-                imap_host=imap_host,
+                imap_host=os.getenv("MCP_EMAIL_SERVER_IMAP_HOST"),
+                incoming_protocol=incoming_protocol,
+                pop3_host=incoming_host,
+                pop3_port=int(os.getenv("MCP_EMAIL_SERVER_POP3_PORT", "995")),
+                pop3_ssl=cls._bool_environment("MCP_EMAIL_SERVER_POP3_SSL", True),
+                pop3_start_ssl=cls._bool_environment("MCP_EMAIL_SERVER_POP3_START_SSL", False),
+                pop3_verify_ssl=cls._bool_environment("MCP_EMAIL_SERVER_POP3_VERIFY_SSL", True),
+                pop3_user_name=os.getenv("MCP_EMAIL_SERVER_POP3_USER_NAME", user_name),
+                pop3_password=_PREVIEW_REDACTED,
                 imap_port=int(os.getenv("MCP_EMAIL_SERVER_IMAP_PORT", "993")),
                 imap_ssl=cls._bool_environment("MCP_EMAIL_SERVER_IMAP_SSL", True),
                 imap_start_ssl=cls._bool_environment("MCP_EMAIL_SERVER_IMAP_START_SSL", False),

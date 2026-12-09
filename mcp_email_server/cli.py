@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Annotated, Any, Never
+from typing import Annotated, Any, Literal, Never
 
 import click
 import typer
@@ -424,6 +424,7 @@ def _read_secret(label: str, *, from_stdin: bool) -> str:
 
 def _endpoint_patch(
     *,
+    protocol: Literal["imap", "pop3"] | None = None,
     host: str | None,
     port: int | None,
     user_name: str | None,
@@ -431,10 +432,11 @@ def _endpoint_patch(
     start_ssl: bool | None,
     verify_ssl: bool | None,
 ) -> EndpointPatch | None:
-    values = (host, port, user_name, use_ssl, start_ssl, verify_ssl)
+    values = (protocol, host, port, user_name, use_ssl, start_ssl, verify_ssl)
     if all(value is None for value in values):
         return None
     return EndpointPatch(
+        protocol=protocol,
         host=host,
         port=port,
         user_name=user_name,
@@ -720,7 +722,7 @@ def _echo_legacy_import_plan(plan: LegacyImportPlan) -> None:
         typer.echo(f"  tags={json.dumps([_tag_data(tag) for tag in source.tags], separators=(',', ':'))}")
         incoming = source.incoming
         typer.echo(
-            f"  incoming={incoming.host}:{incoming.port} user={incoming.user_name} "
+            f"  incoming={incoming.protocol}://{incoming.host}:{incoming.port} user={incoming.user_name} "
             f"ssl={str(incoming.use_ssl).lower()} starttls={str(incoming.start_ssl).lower()} "
             f"verify_ssl={str(incoming.verify_ssl).lower()} secret_source={source.incoming_secret_source}"
         )
@@ -819,12 +821,19 @@ def account_add(
     name: str,
     email_address: str = typer.Option(..., "--email"),
     full_name: str = typer.Option(..., "--full-name"),
-    imap_host: str = typer.Option(..., "--imap-host"),
+    incoming_protocol: str = typer.Option("imap", "--incoming-protocol", help="Incoming protocol: imap or pop3."),
+    imap_host: str | None = typer.Option(None, "--imap-host"),
     imap_port: int = typer.Option(993, "--imap-port", min=1, max=65535),
     imap_user: str | None = typer.Option(None, "--imap-user"),
     imap_ssl: bool = typer.Option(True, "--imap-ssl/--no-imap-ssl"),
     imap_starttls: bool = typer.Option(False, "--imap-starttls/--no-imap-starttls"),
     imap_verify_ssl: bool = typer.Option(True, "--imap-verify-ssl/--no-imap-verify-ssl"),
+    pop3_host: str | None = typer.Option(None, "--pop3-host"),
+    pop3_port: int = typer.Option(995, "--pop3-port", min=1, max=65535),
+    pop3_user: str | None = typer.Option(None, "--pop3-user"),
+    pop3_ssl: bool = typer.Option(True, "--pop3-ssl/--no-pop3-ssl"),
+    pop3_starttls: bool = typer.Option(False, "--pop3-starttls/--no-pop3-starttls"),
+    pop3_verify_ssl: bool = typer.Option(True, "--pop3-verify-ssl/--no-pop3-verify-ssl"),
     smtp_host: str | None = typer.Option(None, "--smtp-host"),
     smtp_port: int = typer.Option(465, "--smtp-port", min=1, max=65535),
     smtp_user: str | None = typer.Option(None, "--smtp-user"),
@@ -853,14 +862,27 @@ def account_add(
     if json_output and not password_stdin:
         _fail_cli(ManagementError("--json requires --password-stdin so prompts cannot corrupt JSON output"))
     try:
-        incoming = EndpointSummary(
-            user_name=imap_user or email_address,
-            host=imap_host,
-            port=imap_port,
-            use_ssl=imap_ssl,
-            start_ssl=imap_starttls,
-            verify_ssl=imap_verify_ssl,
-        )
+        if incoming_protocol not in ("imap", "pop3"):
+            _fail_cli(ManagementError("Incoming protocol must be imap or pop3", reason="invalid_input"))
+        if incoming_protocol == "pop3":
+            incoming = EndpointSummary(
+                protocol="pop3",
+                user_name=pop3_user or email_address,
+                host=pop3_host or "",
+                port=pop3_port,
+                use_ssl=pop3_ssl,
+                start_ssl=pop3_starttls,
+                verify_ssl=pop3_verify_ssl,
+            )
+        else:
+            incoming = EndpointSummary(
+                user_name=imap_user or email_address,
+                host=imap_host or "",
+                port=imap_port,
+                use_ssl=imap_ssl,
+                start_ssl=imap_starttls,
+                verify_ssl=imap_verify_ssl,
+            )
         outgoing = (
             EndpointSummary(
                 user_name=smtp_user or email_address,
@@ -1080,6 +1102,7 @@ def account_show(name: str, json_output: JsonOutput = False) -> None:
     typer.echo(f"allow_protocol_commands={str(account.allow_protocol_commands).lower()}")
     typer.echo(f"sent_folder={account.sent_folder_name or 'default'}")
     typer.echo(f"tags={json.dumps([_tag_data(tag) for tag in account.tags], separators=(',', ':'))}")
+    typer.echo(f"incoming_protocol={account.incoming.protocol}")
     typer.echo(f"incoming_host={account.incoming.host}")
     typer.echo(f"incoming_port={account.incoming.port}")
     typer.echo(f"incoming_user={account.incoming.user_name}")
@@ -1104,12 +1127,19 @@ def account_update(
     new_name: str | None = typer.Option(None, "--name"),
     full_name: str | None = typer.Option(None, "--full-name"),
     email_address: str | None = typer.Option(None, "--email"),
+    incoming_protocol: str | None = typer.Option(None, "--incoming-protocol", help="Incoming protocol: imap or pop3."),
     imap_host: str | None = typer.Option(None, "--imap-host"),
     imap_port: int | None = typer.Option(None, "--imap-port", min=1, max=65535),
     imap_user: str | None = typer.Option(None, "--imap-user"),
     imap_ssl: bool | None = typer.Option(None, "--imap-ssl/--no-imap-ssl"),
     imap_starttls: bool | None = typer.Option(None, "--imap-starttls/--no-imap-starttls"),
     imap_verify_ssl: bool | None = typer.Option(None, "--imap-verify-ssl/--no-imap-verify-ssl"),
+    pop3_host: str | None = typer.Option(None, "--pop3-host"),
+    pop3_port: int | None = typer.Option(None, "--pop3-port", min=1, max=65535),
+    pop3_user: str | None = typer.Option(None, "--pop3-user"),
+    pop3_ssl: bool | None = typer.Option(None, "--pop3-ssl/--no-pop3-ssl"),
+    pop3_starttls: bool | None = typer.Option(None, "--pop3-starttls/--no-pop3-starttls"),
+    pop3_verify_ssl: bool | None = typer.Option(None, "--pop3-verify-ssl/--no-pop3-verify-ssl"),
     smtp_host: str | None = typer.Option(None, "--smtp-host"),
     smtp_port: int | None = typer.Option(None, "--smtp-port", min=1, max=65535),
     smtp_user: str | None = typer.Option(None, "--smtp-user"),
@@ -1135,6 +1165,10 @@ def account_update(
     if sent_folder is not None and clear_sent_folder:
         _fail_cli(ManagementError("--sent-folder and --clear-sent-folder are mutually exclusive"))
     try:
+        if incoming_protocol is not None and incoming_protocol not in ("imap", "pop3"):
+            _fail_cli(ManagementError("Incoming protocol must be imap or pop3", reason="invalid_input"))
+        incoming_is_pop3 = incoming_protocol == "pop3"
+        incoming_protocol_value: Literal["imap", "pop3"] | None = incoming_protocol if incoming_protocol in ("imap", "pop3") else None
         management = get_application_runtime().management
         accounts, _status = _bind_catalog_service(management, management.accounts)
         revision = accounts.update(
@@ -1145,12 +1179,13 @@ def account_update(
                 full_name=full_name,
                 email_address=email_address,
                 incoming=_endpoint_patch(
-                    host=imap_host,
-                    port=imap_port,
-                    user_name=imap_user,
-                    use_ssl=imap_ssl,
-                    start_ssl=imap_starttls,
-                    verify_ssl=imap_verify_ssl,
+                    protocol=incoming_protocol_value,
+                    host=pop3_host if incoming_is_pop3 else imap_host,
+                    port=pop3_port if incoming_is_pop3 else imap_port,
+                    user_name=pop3_user if incoming_is_pop3 else imap_user,
+                    use_ssl=pop3_ssl if incoming_is_pop3 else imap_ssl,
+                    start_ssl=pop3_starttls if incoming_is_pop3 else imap_starttls,
+                    verify_ssl=pop3_verify_ssl if incoming_is_pop3 else imap_verify_ssl,
                 ),
                 outgoing=_endpoint_patch(
                     host=smtp_host,

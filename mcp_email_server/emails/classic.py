@@ -89,6 +89,7 @@ from mcp_email_server.emails.models import (
     EmailMetadataPageResponse,
     MailboxInfo,
 )
+from mcp_email_server.emails.pop3 import Pop3Client
 from mcp_email_server.log import log_safe_failure, logger
 
 # GB2312 labels decode as GB18030, including in encoded-word headers (see charsets).
@@ -1464,6 +1465,7 @@ class EmailClient:
         self.mutation_guard: Callable[[], None] | None = None
         self.email_server = email_server
         self.imap_non_ascii_search: ImapNonAsciiSearchMode | None = imap_non_ascii_search
+        self.pop3_client = Pop3Client(email_server) if email_server.protocol == "pop3" else None
         raw_sender = sender or email_server.user_name
         if sender_name is not None and sender_address is not None:
             self.sender_name = sender_name
@@ -4676,6 +4678,124 @@ class ClassicEmailHandler(EmailHandler):
         self.save_to_sent = email_settings.save_to_sent
         self.sent_folder_name = email_settings.sent_folder_name
 
+    async def _get_pop3_metadata(  # noqa: C901 - explicit local POP3 filter decision tree
+        self,
+        page: int,
+        page_size: int,
+        before: datetime | None,
+        since: datetime | None,
+        subject: str | None,
+        from_address: str | None,
+        to_address: str | None,
+        order: str,
+        mailbox: str,
+        seen: bool | None,
+        flagged: bool | None,
+        answered: bool | None,
+        body: str | None,
+        text: str | None,
+        has_attachment: bool | None,
+        allowed_senders: list[str] | None,
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """Poll POP3's single mailbox and apply supported filters locally."""
+        if self.incoming_client.pop3_client is None:
+            raise RuntimeError("POP3 client is not configured")
+        if page < 1:
+            raise ValueError("page must be at least 1")
+        if not 1 <= page_size <= 100:
+            raise ValueError("page_size must be between 1 and 100")
+        if mailbox.upper() != "INBOX":
+            raise ValueError("POP3 exposes only the INBOX mailbox")
+        if any(value is not None for value in (seen, flagged, answered)):
+            raise ValueError("POP3 does not provide IMAP message flags")
+        if order not in ("asc", "desc"):
+            raise ValueError("order must be 'asc' or 'desc'")
+        messages = await self.incoming_client.pop3_client.poll()
+        rows: list[dict[str, Any]] = []
+        for uidl, raw in messages:
+            header_end = raw.find(b"\r\n\r\n")
+            header_bytes = raw if header_end < 0 else raw[: header_end + 4]
+            metadata = self.incoming_client._parse_headers(uidl, header_bytes)
+            if metadata is None:
+                continue
+            parsed = BytesParser(policy=default).parsebytes(raw)
+            sender = metadata["from"]
+            recipients = metadata.get("to", [])
+            if allowed_senders and not sender_allowed(sender, allowed_senders):
+                continue
+            if subject and subject.casefold() not in str(metadata["subject"]).casefold():
+                continue
+            if from_address and from_address.casefold() not in sender.casefold():
+                continue
+            if to_address and not any(to_address.casefold() in recipient.casefold() for recipient in recipients):
+                continue
+            date = metadata["date"]
+            if since is not None and date < since:
+                continue
+            if before is not None and date >= before:
+                continue
+            searchable = raw.decode("utf-8", errors="replace")
+            if body:
+                body_text = "".join(
+                    str(part.get_content()) for part in parsed.walk()
+                    if part.get_content_type() in ("text/plain", "text/html")
+                )
+                if body.casefold() not in body_text.casefold():
+                    continue
+            if text and text.casefold() not in searchable.casefold():
+                continue
+            is_attachment = any(part.get_filename() for part in parsed.walk() if part.get_filename())
+            if has_attachment is True and not is_attachment:
+                continue
+            if has_attachment is False and is_attachment:
+                continue
+            metadata["attachments"] = [
+                part.get_filename() for part in parsed.walk() if isinstance(part.get_filename(), str)
+            ]
+            rows.append(metadata)
+        if order == "asc":
+            rows.reverse()
+        start = (page - 1) * page_size
+        return len(rows), rows[start : start + page_size]
+
+    async def _get_pop3_body(
+        self,
+        email_id: str,
+        mailbox: str,
+        allowed_senders: list[str] | None,
+        body_offset: int,
+        max_body_length: int,
+        include_headers: tuple[str, ...],
+        enable_pgp_decryption: bool,
+        include_html: bool,
+    ) -> dict[str, Any] | None:
+        if self.incoming_client.pop3_client is None:
+            raise RuntimeError("POP3 client is not configured")
+        if mailbox.upper() != "INBOX":
+            raise ValueError("POP3 exposes only the INBOX mailbox")
+        raw_email = await self.incoming_client.pop3_client.fetch(email_id)
+        if raw_email is None:
+            return None
+        outer = BytesParser(policy=default).parsebytes(raw_email)
+        if allowed_senders and not sender_allowed(str(outer.get("From", "")), allowed_senders):
+            return None
+        view = await read_content_view(outer, enable_pgp_decryption=enable_pgp_decryption)
+        email_data = self.incoming_client._parse_email_data(
+            raw_email,
+            email_id,
+            body_offset=body_offset,
+            max_body_length=max_body_length,
+            include_headers=include_headers,
+            parsed=outer,
+            decrypted_content=view.content if view.pgp_status == "decrypted" else None,
+            include_calendar=True,
+            include_html=include_html and view.pgp_status is None,
+        )
+        if view.pgp_status is not None:
+            email_data["pgp_status"] = view.pgp_status
+        email_data["_flags"] = []
+        return email_data
+
     async def get_emails_metadata(
         self,
         page: int = 1,
@@ -4694,6 +4814,15 @@ class ClassicEmailHandler(EmailHandler):
         text: str | None = None,
         has_attachment: bool | None = None,
     ) -> EmailMetadataPageResponse:
+        if self.incoming_client.pop3_client is not None:
+            total, email_dicts = await self._get_pop3_metadata(
+                page, page_size, before, since, subject, from_address, to_address, order, mailbox,
+                seen, flagged, answered, body, text, has_attachment, get_settings().allowed_senders,
+            )
+            return EmailMetadataPageResponse(
+                page=page, page_size=page_size, before=before, since=since, subject=subject,
+                emails=[EmailMetadata.from_email(d) for d in email_dicts], total=total,
+            )
         total, email_dicts = await self.incoming_client.get_emails_metadata(
             page,
             page_size,
@@ -4744,13 +4873,20 @@ class ClassicEmailHandler(EmailHandler):
 
         for email_id in email_ids:
             try:
-                email_data = await self.incoming_client.get_email_body_by_id(
-                    email_id,
-                    mailbox,
-                    False,
-                    allowed_senders=allowed_senders,
-                    body_offset=body_offset,
-                    max_body_length=max_body_length,
+                email_data = (
+                    await self._get_pop3_body(
+                        email_id, mailbox, allowed_senders, body_offset, max_body_length, (),
+                        get_settings().enable_pgp_decryption, False,
+                    )
+                    if self.incoming_client.pop3_client is not None
+                    else await self.incoming_client.get_email_body_by_id(
+                        email_id,
+                        mailbox,
+                        False,
+                        allowed_senders=allowed_senders,
+                        body_offset=body_offset,
+                        max_body_length=max_body_length,
+                    )
                 )
                 if not email_data:
                     failed_ids.append(email_id)
@@ -4782,6 +4918,10 @@ class ClassicEmailHandler(EmailHandler):
             failed_ids=failed_ids,
         )
 
+    def _require_imap_incoming(self, operation: str) -> None:
+        if self.incoming_client.email_server.protocol == "pop3":
+            raise ValueError(f"POP3 does not support {operation}; it exposes only read operations on INBOX")
+
     async def send_email(
         self,
         recipients: list[str],
@@ -4803,7 +4943,7 @@ class ClassicEmailHandler(EmailHandler):
         )
 
         # Save to Sent folder if enabled
-        if self.save_to_sent and msg:
+        if self.save_to_sent and msg and self.incoming_client.email_server.protocol != "pop3":
             # Add BCC header to the saved copy so users can see who was BCC'd.
             # This MUST happen after smtp.send_message() — that ordering is
             # load-bearing for security (BCC must not appear in sent headers).
@@ -4845,6 +4985,7 @@ class ClassicEmailHandler(EmailHandler):
             ValueError: If any flag in *flags* is invalid per RFC 3501.
             RuntimeError: If the IMAP APPEND operation fails.
         """
+        self._require_imap_incoming("mailbox saves")
         msg = self.incoming_client.compose_message(
             recipients,
             subject,
@@ -4870,6 +5011,7 @@ class ClassicEmailHandler(EmailHandler):
 
     async def delete_emails(self, email_ids: list[str], mailbox: str = "INBOX") -> tuple[list[str], list[str]]:
         """Delete emails by their UIDs. Returns (deleted_ids, failed_ids)."""
+        self._require_imap_incoming("deletion")
         settings = get_settings()
         return await self.incoming_client.delete_emails(
             email_ids,
@@ -4880,6 +5022,7 @@ class ClassicEmailHandler(EmailHandler):
 
     async def mark_emails_as_read(self, email_ids: list[str], mailbox: str = "INBOX") -> tuple[list[str], list[str]]:
         """Mark emails as read by their UIDs. Returns (marked_ids, failed_ids)."""
+        self._require_imap_incoming("flags")
         settings = get_settings()
         return await self.incoming_client.mark_emails_as_read(
             email_ids,
@@ -4892,6 +5035,7 @@ class ClassicEmailHandler(EmailHandler):
         self, email_ids: list[str], source_mailbox: str, destination_mailbox: str
     ) -> tuple[list[str], list[str]]:
         """Move emails between mailboxes. Returns (moved_ids, failed_ids)."""
+        self._require_imap_incoming("mailbox moves")
         settings = get_settings()
         return await self.incoming_client.move_emails(
             email_ids,
@@ -4951,6 +5095,10 @@ class ClassicEmailHandler(EmailHandler):
 
     async def list_mailboxes(self, pattern: str = "*", reference: str = "") -> list[MailboxInfo]:
         """List available mailboxes with flags and delimiter."""
+        if self.incoming_client.email_server.protocol == "pop3":
+            if pattern not in ("*", "INBOX"):
+                return []
+            return [MailboxInfo(name="INBOX", delimiter="", flags=[])]
         return await self.incoming_client.list_mailboxes(pattern, reference)
 
     async def download_attachment(

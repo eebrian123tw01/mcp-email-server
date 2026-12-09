@@ -7,7 +7,8 @@ import { ConflictNotice, errorMessage, StatusMessage } from './Feedback'
 import { CredentialsPanel } from './CredentialsPanel'
 import { ALL_MUTATIONS, grantSummary, MutationGrants } from './MutationGrants'
 
-const blankEndpoint = (port: number): Endpoint => ({
+const blankEndpoint = (port: number, protocol: 'imap' | 'pop3' = 'imap'): Endpoint => ({
+  protocol,
   host: '',
   port,
   user_name: '',
@@ -22,7 +23,7 @@ interface MailSuggestion {
   outgoing: Endpoint
 }
 
-type EndpointSuggestionField = 'host' | 'port' | 'user_name' | 'transport' | 'verify_ssl'
+type EndpointSuggestionField = 'host' | 'port' | 'user_name' | 'protocol' | 'transport' | 'verify_ssl'
 type EndpointTouches = Record<EndpointSuggestionField, boolean>
 
 interface SuggestionTouches {
@@ -36,11 +37,13 @@ const endpointTouches = (touched: boolean): EndpointTouches => ({
   host: touched,
   port: touched,
   user_name: touched,
+  protocol: touched,
   transport: touched,
   verify_ssl: touched,
 })
 
 const applyEndpointSuggestion = (current: Endpoint, suggestion: Endpoint, touched: EndpointTouches): Endpoint => ({
+  protocol: touched.protocol ? current.protocol : suggestion.protocol,
   host: touched.host ? current.host : suggestion.host,
   port: touched.port || touched.transport ? current.port : suggestion.port,
   user_name: touched.user_name ? current.user_name : suggestion.user_name,
@@ -142,14 +145,19 @@ function AdvancedEndpointFields({
   onChange: (value: Endpoint, touchedField: EndpointSuggestionField) => void
 }) {
   const update = <K extends keyof Endpoint>(key: K, next: Endpoint[K], touchedField: EndpointSuggestionField) => onChange({ ...value, [key]: next }, touchedField)
+  const protocol = value.protocol ?? 'imap'
   const transport = value.use_ssl ? 'tls' : value.start_ssl ? 'starttls' : 'plain'
   const defaultPort = (nextTransport: string): number => id === 'incoming'
-    ? nextTransport === 'tls' ? 993 : 143
+    ? protocol === 'pop3' ? nextTransport === 'tls' ? 995 : 110 : nextTransport === 'tls' ? 993 : 143
     : nextTransport === 'tls' ? 465 : 587
   return (
     <details className="inline-details advanced-fields">
       <summary>More {label} options</summary>
       <div className="details-body form-grid">
+        {id === 'incoming' ? <div><label htmlFor={`${id}-protocol`}>Incoming protocol</label><select id={`${id}-protocol`} value={protocol} onChange={(event) => {
+          const nextProtocol = event.target.value as 'imap' | 'pop3'
+          onChange({ ...value, protocol: nextProtocol, port: portTouched ? value.port : nextProtocol === 'pop3' ? transport === 'tls' ? 995 : 110 : transport === 'tls' ? 993 : 143 }, 'protocol')
+        }}><option value="imap">IMAP (folders, flags, search)</option><option value="pop3">POP3 (single inbox, UIDL polling)</option></select></div> : null}
         <div><label htmlFor={`${id}-port`}>Port</label><input id={`${id}-port`} type="number" inputMode="numeric" min="1" max="65535" value={Number.isNaN(value.port) ? '' : value.port} onChange={(event) => update('port', event.currentTarget.valueAsNumber, 'port')} required /></div>
         <div><label htmlFor={`${id}-username`}>Login name</label><input id={`${id}-username`} value={value.user_name} onChange={(event) => update('user_name', event.target.value, 'user_name')} required maxLength={320} autoComplete="username" autoCapitalize="none" spellCheck={false} /></div>
         <div>
@@ -375,7 +383,7 @@ function AccountEditor({
           <div className="form-grid">
             {!editing ? <div className="field"><label htmlFor="full-name">Name shown on sent mail</label><input id="full-name" value={input.full_name} onChange={(event) => { setTouches((old) => ({ ...old, full_name: true })); update('full_name', event.target.value) }} required maxLength={200} autoComplete="name" /></div> : null}
             <div className="field"><label htmlFor="account-name">Account nickname</label><input ref={accountNameRef} id="account-name" value={input.name} onChange={(event) => { setTouches((old) => ({ ...old, name: true })); update('name', event.target.value) }} required maxLength={100} autoComplete="off" autoCapitalize="none" spellCheck={false} /><small>Identifies this account in MCP tools and command-line commands. It is not shown to email recipients.</small></div>
-            <div className="field wide"><label htmlFor="incoming-host">Incoming mail server</label><input id="incoming-host" value={input.incoming.host} onChange={(event) => { touchEndpoint('incoming', 'host'); update('incoming', { ...input.incoming, host: event.target.value }) }} required maxLength={255} placeholder="imap.example.com" inputMode="url" autoCapitalize="none" spellCheck={false} /></div>
+            <div className="field wide"><label htmlFor="incoming-host">Incoming mail server</label><input id="incoming-host" value={input.incoming.host} onChange={(event) => { touchEndpoint('incoming', 'host'); update('incoming', { ...input.incoming, host: event.target.value }) }} required maxLength={255} placeholder={input.incoming.protocol === 'pop3' ? 'pop.example.com' : 'imap.example.com'} inputMode="url" autoCapitalize="none" spellCheck={false} /></div>
           </div>
           <AdvancedEndpointFields id="incoming" label="incoming mail" value={input.incoming} portTouched={touches.incoming.port} onChange={(value, field) => { touchEndpoint('incoming', field); update('incoming', value) }} />
         </div>

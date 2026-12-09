@@ -17,7 +17,13 @@ from pydantic import BaseModel, SecretStr
 
 from mcp_email_server.application.limits import APPLICATION_LIMITS, validate_controlled_string
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass, validate_mutations
-from mcp_email_server.config import EmailServer, EmailSettings, normalize_pattern_list, normalize_recipient_patterns
+from mcp_email_server.config import (
+    EmailServer,
+    EmailSettings,
+    IncomingProtocol,
+    normalize_pattern_list,
+    normalize_recipient_patterns,
+)
 from mcp_email_server.imap_keywords import ImapKeywordAccount, ImapKeywordTag
 
 BindingRole = Literal["incoming", "outgoing"]
@@ -93,6 +99,7 @@ class EndpointSummary:
     start_ssl: bool
     verify_ssl: bool
     user_name: str
+    protocol: IncomingProtocol = "imap"
 
 
 @dataclass(frozen=True)
@@ -285,6 +292,7 @@ class EndpointPatch:
     start_ssl: bool | None = None
     verify_ssl: bool | None = None
     user_name: str | None = None
+    protocol: IncomingProtocol | None = None
 
     def apply(self, endpoint: EndpointSummary | None) -> EndpointSummary:
         if endpoint is None:
@@ -305,6 +313,7 @@ class EndpointPatch:
                 start_ssl=self.start_ssl,
                 verify_ssl=self.verify_ssl,
                 user_name=self.user_name,
+                protocol=self.protocol or "imap",
             )
         return EndpointSummary(
             host=self.host if self.host is not None else endpoint.host,
@@ -313,6 +322,7 @@ class EndpointPatch:
             start_ssl=self.start_ssl if self.start_ssl is not None else endpoint.start_ssl,
             verify_ssl=self.verify_ssl if self.verify_ssl is not None else endpoint.verify_ssl,
             user_name=self.user_name if self.user_name is not None else endpoint.user_name,
+            protocol=self.protocol if self.protocol is not None else endpoint.protocol,
         )
 
 
@@ -845,6 +855,10 @@ def validate_endpoint(endpoint: EmailServer | EndpointSummary, *, role: BindingR
             f"{role.title()} port must be between 1 and 65535",
             reason="invalid_input",
         )
+    if endpoint.protocol not in ("imap", "pop3"):
+        raise ManagementError(f"{role.title()} protocol must be imap or pop3", reason="invalid_input")
+    if role == "outgoing" and endpoint.protocol != "imap":
+        raise ManagementError("Outgoing protocol must be imap (SMTP endpoint)", reason="invalid_input")
     if endpoint.use_ssl and endpoint.start_ssl:
         raise ManagementError(
             f"{role.title()} implicit TLS and STARTTLS are mutually exclusive",

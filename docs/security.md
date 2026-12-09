@@ -9,6 +9,14 @@ An email MCP server can read private messages, modify mailboxes, send messages,
 and access local files. Review the controls on this page before exposing it to
 an MCP client or network.
 
+POP3 receiving uses UIDL values as untrusted, server-provided message identifiers.
+The adapter keeps them in process memory for deduplication and never sends
+`DELE` during polling, so messages are retained on the server by default. POP3
+has no folders or flags; the server rejects IMAP-only mutations rather than
+emulating deletion or organization. Use implicit TLS or STLS with certificate
+verification for remote POP3 services; plaintext POP3 exposes credentials and
+message contents on the network.
+
 ## Advanced protocol command authority
 
 `email_command` is a deliberately broad, per-account opt-in, disabled by default.
@@ -155,7 +163,7 @@ the resulting v8 schema and invariants and records version 8 last. It neither
 resolves nor copies secret values; failure rolls back without changing the
 advertised source version. Older runtimes reject v8. Stop all catalog users and
 retain a private, consistent backup before the first new-version open; see
-[managed catalog upgrades](configuration.md#upgrading-a-managed-catalog-to-v8).
+[managed catalog upgrades](configuration.md#upgrading-a-managed-catalog-to-v9).
 
 A create or rotation stores a new immutable value and commits it as active only
 if the reviewed account revision still matches. On Linux and Windows, inserting

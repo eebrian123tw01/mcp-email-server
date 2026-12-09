@@ -50,7 +50,7 @@ from mcp_email_server.windows_security import (
     windows_security_supported,
 )
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 SQLITE_BUSY_TIMEOUT_MS = 5_000
 WAL_RETRY_BUSY_TIMEOUT_MS = 100
 MANAGED_KEYRING_SERVICE = "mcp-email-server-managed"
@@ -711,8 +711,14 @@ ALTER TABLE catalog
     ADD COLUMN enable_pgp_decryption INTEGER NOT NULL DEFAULT 0
         CHECK (enable_pgp_decryption IN (0, 1));
 """
-_SCHEMA = _SCHEMA_V7 + _SCHEMA_V8_ADDITIONS
-_MIGRATION_SCHEMAS = {3: _SCHEMA_V3, 4: _SCHEMA_V4, 5: _SCHEMA_V5, 6: _SCHEMA_V6, 7: _SCHEMA_V7}
+_SCHEMA_V8 = _SCHEMA_V7 + _SCHEMA_V8_ADDITIONS
+_SCHEMA_V9_ADDITIONS = """
+ALTER TABLE endpoint
+    ADD COLUMN protocol TEXT NOT NULL DEFAULT 'imap'
+        CHECK (protocol IN ('imap', 'pop3'));
+"""
+_SCHEMA = _SCHEMA_V8 + _SCHEMA_V9_ADDITIONS
+_MIGRATION_SCHEMAS = {3: _SCHEMA_V3, 4: _SCHEMA_V4, 5: _SCHEMA_V5, 6: _SCHEMA_V6, 7: _SCHEMA_V7, 8: _SCHEMA_V8}
 _OPERATIONAL_SCHEMA = _OPERATIONAL_SCHEMA_V6 + _SCHEMA_V7_ADDITIONS
 _OPERATIONAL_DATABASE_SCHEMA_V6 = (
     """
@@ -899,7 +905,9 @@ class ManagedCatalog:
                 _execute_schema(connection, _SCHEMA_V6_ADDITIONS)
             if version < 7:
                 _execute_schema(connection, _SCHEMA_V7_ADDITIONS)
-            _execute_schema(connection, _SCHEMA_V8_ADDITIONS)
+            if version < 8:
+                _execute_schema(connection, _SCHEMA_V8_ADDITIONS)
+            _execute_schema(connection, _SCHEMA_V9_ADDITIONS)
             _validate_managed_schema(connection, _SCHEMA)
             _validate_managed_invariants(connection)
             updated = connection.execute(
@@ -917,7 +925,7 @@ class ManagedCatalog:
         with _connect(self.path, enable_wal=False) as connection:
             version = self._preflight_schema_ownership(connection)
         with _connect(self.path) as connection:
-            if version in (3, 4, 5, 6, 7):
+            if version in (3, 4, 5, 6, 7, 8):
                 self._migrate_to_current_schema(connection)
             self._validate_schema(connection)
             yield connection
@@ -1157,11 +1165,12 @@ class ManagedCatalog:
     ) -> None:
         connection.execute(
             """INSERT INTO endpoint(
-                   account_id, role, host, port, use_ssl, start_ssl, verify_ssl, user_name
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                   account_id, role, protocol, host, port, use_ssl, start_ssl, verify_ssl, user_name
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 account_id,
                 role,
+                endpoint.protocol,
                 endpoint.host,
                 endpoint.port,
                 int(endpoint.use_ssl),
@@ -1400,6 +1409,7 @@ class ManagedCatalog:
             start_ssl=bool(row["start_ssl"]),
             verify_ssl=bool(row["verify_ssl"]),
             user_name=row["user_name"],
+            protocol=row["protocol"] or "imap",
         )
 
     def show_account(self, name: str) -> AccountDetails:
@@ -2075,6 +2085,7 @@ class ManagedCatalog:
             password=SecretStr(secret),
             host=endpoint.host,
             port=endpoint.port,
+            protocol=endpoint.protocol,
             use_ssl=endpoint.use_ssl,
             start_ssl=endpoint.start_ssl,
             verify_ssl=endpoint.verify_ssl,
@@ -2218,6 +2229,7 @@ class ManagedCatalog:
             password=SecretStr(secret),
             host=endpoint["host"],
             port=endpoint["port"],
+            protocol=endpoint["protocol"] or "imap",
             use_ssl=bool(endpoint["use_ssl"]),
             start_ssl=bool(endpoint["start_ssl"]),
             verify_ssl=bool(endpoint["verify_ssl"]),

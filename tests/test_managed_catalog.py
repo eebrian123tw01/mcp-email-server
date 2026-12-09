@@ -341,7 +341,7 @@ def test_current_schema_open_rejects_persistent_invariant_corruption(tmp_path: P
         connection.execute("PRAGMA foreign_keys = OFF")
         connection.execute(
             """INSERT INTO endpoint
-               VALUES ('missing-account', 'incoming', 'imap.example.test', 993, 1, 0, 1, 'alice@example.test')"""
+               VALUES ('missing-account', 'incoming', 'imap.example.test', 993, 1, 0, 1, 'alice@example.test', 'imap')"""
         )
         connection.commit()
 
@@ -1422,8 +1422,9 @@ def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path
     catalog.set_secret("alice", "incoming", "migration-fixture")
     revision = catalog.catalog_revision()
     with closing(sqlite3.connect(catalog.path)) as connection, connection:
-        # Remove only the v8 addition, yielding the exact v7 catalog shape.
+        # Remove the v8 and v9 additions, yielding the exact v7 catalog shape.
         connection.execute("ALTER TABLE catalog DROP COLUMN enable_pgp_decryption")
+        connection.execute("ALTER TABLE endpoint DROP COLUMN protocol")
         connection.execute("UPDATE schema_metadata SET version = 7")
 
     policy = catalog.policy()
@@ -1431,4 +1432,4 @@ def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path
     assert policy.revision == revision
     assert catalog.load_account("alice").incoming.password.get_secret_value() == "migration-fixture"
     with closing(sqlite3.connect(catalog.path)) as connection:
-        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (8,)
+        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (9,)

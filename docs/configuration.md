@@ -85,8 +85,13 @@ It derives an editable sender name and account nickname, uses finite presets for
 common email services, and otherwise suggests `imap.<email-domain>` and
 `smtp.<email-domain>`. Suggestions continue changing only while their fields are
 untouched. There is no redundant connection preview. Advanced server, login,
-port, security, certificate, and Sent-folder fields are folded behind progressive
-disclosure, as is optional outgoing mail; changing an untouched security default
+port, security, certificate, and incoming protocol fields are folded behind progressive
+disclosure, as is optional outgoing mail. Incoming protocol can be IMAP (the
+normal folder/flag/search workflow) or POP3 (single-INBOX UIDL polling; POP3
+never deletes messages during polling). POP3-specific host, port, TLS, and
+certificate settings are persisted in the managed endpoint; folder, flag, server-side
+search, move, and mailbox-save controls remain unavailable for that account.
+Changing an untouched security default
 also moves between the corresponding standard ports. **Settings & help** folds
 importing earlier settings, sending/attachment safety, account checks, and email
 search checks into optional sections and does not load a section until it is
@@ -142,10 +147,14 @@ mcp-email-server account test work incoming
 
 Restart MCP clients when `config status` reports `restart_required=true`.
 
-`account add` prompts for the IMAP password with masked input. Add SMTP with
+`account add` prompts for the incoming password with masked input. For POP3,
+use `--incoming-protocol pop3 --pop3-host pop.example.com` and optionally
+`--pop3-port`, `--pop3-user`, `--pop3-ssl/--no-pop3-ssl`,
+`--pop3-starttls/--no-pop3-starttls`, and `--pop3-verify-ssl/--no-pop3-verify-ssl`.
+The default POP3 mode is implicit TLS on port 995. Add SMTP with
 `--smtp-host`, `--smtp-port`, and `--smtp-user`; the command then prompts for a
 separate SMTP password. For non-interactive setup, pass `--password-stdin` and
-provide one line for IMAP, followed by one SMTP line when SMTP is configured.
+provide one incoming password line, followed by one SMTP line when SMTP is configured.
 Passwords are never accepted as ordinary command-line values.
 
 `config init` creates a usable SQLite catalog with no staging lifecycle. On a
@@ -528,17 +537,18 @@ a nullable To-only address field in the metadata cache. Sources before v6
 receive default-disabled protocol access. Sources before v5 also receive all five global
 mutation grants, inheriting account overrides, and an unset draft mailbox. A v3
 source additionally receives empty account tag mappings and the disabled
-attachment-content policy. Exact schema and invariant checks finish before v8
+attachment-content policy. Exact schema and invariant checks finish before v9
 is recorded; failure leaves the original version intact. Other unsupported
 versions, corrupt storage, and insecure storage fail closed. Legacy TOML,
 environment, and keyring sources remain supported through explicit import. In
 legacy mode, an unavailable or unsafe operational database produces a bounded
 warning and the metadata query uses its bounded IMAP fallback instead.
 
-### Upgrading a managed catalog to v8
+### Upgrading a managed catalog to v9
 
-Managed v3/v4/v5/v6/v7 catalogs migrate transactionally to v8. Local PGP/MIME
-decryption starts disabled. In upgrades from before v7, the To-only cache field
+Managed v3/v4/v5/v6/v7/v8 catalogs migrate transactionally to v9. POP3 protocol
+selection is added to endpoint rows with IMAP as the compatibility default.
+Local PGP/MIME decryption remains disabled unless explicitly configured. In upgrades from before v7, the To-only cache field
 starts as unknown and local To queries refetch missing headers. Legacy operational databases at v1 or v6 receive the same
 cache-field migration. Account grants and other configuration remain intact.
 Migration never reads credential values.
@@ -552,7 +562,7 @@ Migration never reads credential values.
 3. Upgrade UI, CLI, and MCP together to the same release, then restart each MCP
    client. Do not leave an older process sharing the newly migrated catalog.
 
-Versions that only understand v3/v4/v5/v6/v7 cannot open v8. Downgrading only the package
+Versions that only understand v3/v4/v5/v6/v7/v8 cannot open v9. Downgrading only the package
 is therefore insufficient: stop the new processes and restore the matching
 pre-upgrade catalog and bootstrap with the older application. This restores
 local configuration to the backup point, not provider-side email effects or
@@ -646,6 +656,21 @@ verify_ssl = true
 `description`, `save_to_sent`, and `sent_folder_name` are optional. Remove the
 entire `[emails.outgoing]` table for an IMAP-only account.
 
+For a POP3 receiving account, set `protocol = "pop3"` and configure the incoming
+endpoint like this:
+
+```toml
+[emails.incoming]
+protocol = "pop3"
+user_name = "john@example.com"
+password = "your-password"
+host = "pop.example.com"
+port = 995
+use_ssl = true
+start_ssl = false
+verify_ssl = true
+```
+
 When credentials are stored in the operating system keyring, password values in
 this file are replaced by the reserved `__KEYRING__` marker. Do not enter that
 value as a real password. See [Credential storage](security.md#credential-storage).
@@ -708,6 +733,23 @@ Without implicit TLS or STARTTLS, credentials and message content can travel in
 plaintext, and `verify_ssl` has no effect. Do not use a plain connection to a
 remote mail service. Limit it to a trusted local bridge, an encrypted tunnel,
 or an otherwise isolated network.
+
+### POP3 behavior
+
+Set `protocol = "pop3"` on `[emails.incoming]` (or set
+`MCP_EMAIL_SERVER_INCOMING_PROTOCOL=pop3` for the environment account) and use
+POP3-specific host/port credentials when needed. POP3 polling uses `UIDL` as the
+message identity and retains observed UIDLs for the lifetime of the account
+client, so repeated polls do not return the same message. Polling never issues
+`DELE`; messages remain on the server by default.
+
+POP3 has no folders, flags, server-side search, or organization operations. The
+read tools expose only `INBOX`; supported subject, sender, recipient, date, body,
+text, and attachment filters are applied locally after retrieval. Flag filters,
+mailbox mutations, move/archive, and mailbox creation are rejected with an
+explicit POP3 limitation rather than being sent as IMAP commands. UIDL state is
+process-local, so restarting the server may cause already observed messages to
+be returned again.
 
 ## IMAP-only accounts
 
@@ -839,8 +881,15 @@ after changing legacy TOML.
 | `MCP_EMAIL_SERVER_EMAIL_ADDRESS`             | None                      | Yes      | Account email address.                                                                                                                      |
 | `MCP_EMAIL_SERVER_USER_NAME`                 | Email address             | No       | Shared IMAP and SMTP username.                                                                                                              |
 | `MCP_EMAIL_SERVER_PASSWORD`                  | None                      | Yes      | Shared password and required environment-account trigger.                                                                                   |
-| `MCP_EMAIL_SERVER_IMAP_HOST`                 | None                      | Yes      | IMAP server host.                                                                                                                           |
-| `MCP_EMAIL_SERVER_IMAP_PORT`                 | `993`                     | No       | IMAP server port.                                                                                                                           |
+| `MCP_EMAIL_SERVER_INCOMING_PROTOCOL`        | `imap`                   | No       | Incoming protocol: `imap` or `pop3`. POP3 exposes only one mailbox and read/poll operations. |
+| `MCP_EMAIL_SERVER_POP3_HOST`                 | None                      | POP3 only | POP3 server host. Required when incoming protocol is `pop3`. |
+| `MCP_EMAIL_SERVER_POP3_PORT`                 | `995`                     | No       | POP3 server port. |
+| `MCP_EMAIL_SERVER_POP3_SSL`                  | `true`                    | No       | Use implicit TLS for POP3. |
+| `MCP_EMAIL_SERVER_POP3_START_SSL`            | `false`                   | No       | Upgrade POP3 with STLS. Do not combine with implicit TLS. |
+| `MCP_EMAIL_SERVER_POP3_VERIFY_SSL`           | `true`                    | No       | Verify the POP3 TLS certificate. |
+| `MCP_EMAIL_SERVER_POP3_USER_NAME`            | Shared username           | No       | POP3-specific username. |
+| `MCP_EMAIL_SERVER_POP3_PASSWORD`             | Shared password           | No       | POP3-specific password. |
+
 | `MCP_EMAIL_SERVER_IMAP_SSL`                  | `true`                    | No       | Use implicit TLS for IMAP.                                                                                                                  |
 | `MCP_EMAIL_SERVER_IMAP_START_SSL`            | `false`                   | No       | Upgrade the IMAP connection with STARTTLS.                                                                                                  |
 | `MCP_EMAIL_SERVER_IMAP_VERIFY_SSL`           | `true`                    | No       | Verify the IMAP TLS certificate.                                                                                                            |

@@ -197,7 +197,7 @@ or MCP process migrates it. Upgrade all catalog users together and restart every
 MCP client. If rolling back the package, restore the consistent pre-migration
 catalog backup too; do not edit the schema version manually, delete the catalog,
 or re-enter all accounts as a routine upgrade fix. Follow the
-[managed upgrade and rollback steps](configuration.md#upgrading-a-managed-catalog-to-v8).
+[managed upgrade and rollback steps](configuration.md#upgrading-a-managed-catalog-to-v9).
 
 Other older development schemas are still rejected. For those versions, select
 legacy mode, preserve the old file for rollback, and initialize a fresh
@@ -592,7 +592,7 @@ incoming` from a visible terminal. If it still fails, report the provider, serve
 hostname, application version, and sanitized IMAP command/response sequence.
 Never include the username, password, message data, or authentication payload.
 
-## IMAP or SMTP TLS fails
+## IMAP, POP3, or SMTP TLS fails
 
 Verify that the port and TLS mode match the provider:
 
@@ -601,7 +601,8 @@ Verify that the port and TLS mode match the provider:
 | IMAP implicit TLS | Port 993, `use_ssl = true`, `start_ssl = false` |
 | IMAP STARTTLS     | Port 143, `use_ssl = false`, `start_ssl = true` |
 | SMTP implicit TLS | Port 465, `use_ssl = true`, `start_ssl = false` |
-| SMTP STARTTLS     | Port 587, `use_ssl = false`, `start_ssl = true` |
+| POP3 implicit TLS | Port 995, `use_ssl = true`, `start_ssl = false` |
+| POP3 STLS         | Port 110, `use_ssl = false`, `start_ssl = true` |
 
 Do not enable both implicit TLS and STARTTLS. Disable certificate verification
 only for a trusted local endpoint with a known self-signed certificate.

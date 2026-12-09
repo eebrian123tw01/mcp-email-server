@@ -75,7 +75,7 @@ Existing configuration is preserved, and local PGP/MIME decryption starts disabl
 no account re-entry is required. Stop all older catalog users, keep a private
 consistent backup, and upgrade UI, CLI, and MCP together before restarting the
 clients. An older runtime cannot read v8, so a package-only downgrade is not a
-rollback. See the [managed upgrade steps](configuration.md#upgrading-a-managed-catalog-to-v8).
+rollback. See the [managed upgrade steps](configuration.md#upgrading-a-managed-catalog-to-v9).
 Legacy TOML/environment users are not automatically switched to managed mode.
 
 If your mailbox stores OpenPGP/MIME, see [local PGP/MIME decryption](configuration.md#local-pgpmime-decryption)

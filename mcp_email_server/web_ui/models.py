@@ -11,6 +11,7 @@ from mcp_email_server.application.management import (
     UpdateAccountCommand,
 )
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass
+from mcp_email_server.config import IncomingProtocol
 from mcp_email_server.imap_keywords import ImapKeywordTag
 
 
@@ -45,6 +46,7 @@ class SelectCatalogRequest(RequestModel):
 
 
 class EndpointInput(RequestModel):
+    protocol: IncomingProtocol = "imap"
     host: str = Field(min_length=1, max_length=65535)
     port: int = Field(ge=1, le=65535)
     use_ssl: bool

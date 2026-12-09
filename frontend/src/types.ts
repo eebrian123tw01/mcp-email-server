@@ -41,6 +41,7 @@ export interface ManagementStatus {
 }
 
 export interface Endpoint {
+  protocol?: 'imap' | 'pop3'
   host: string
   port: number
   use_ssl: boolean

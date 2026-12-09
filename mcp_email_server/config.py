@@ -50,7 +50,9 @@ from mcp_email_server.windows_security import (
 DEFAULT_CONFIG_PATH = "~/.config/mcp-email-server/config.toml"
 LEGACY_CONFIG_PATH = "~/.config/zerolib/mcp_email_server/config.toml"
 CredentialStorage = Literal["auto", "keyring", "plaintext"]
+IncomingProtocol = Literal["imap", "pop3"]
 _VALID_CREDENTIAL_STORAGE_MODES: tuple[CredentialStorage, ...] = ("auto", "keyring", "plaintext")
+_VALID_INCOMING_PROTOCOLS: tuple[IncomingProtocol, ...] = ("imap", "pop3")
 _BOOTSTRAP_FIELDS = {
     "bootstrap_version",
     "bootstrap_revision",
@@ -337,9 +339,20 @@ class EmailServer(BaseModel):
     password: SecretStr
     host: str
     port: int
-    use_ssl: bool = True  # Usually port 465
-    start_ssl: bool = False  # Usually port 587
-    verify_ssl: bool = True  # Set to False for self-signed certificates (e.g., ProtonMail Bridge)
+    protocol: IncomingProtocol = "imap"
+    use_ssl: bool = True  # Usually port 993 (IMAP) or 995 (POP3)
+    start_ssl: bool = False  # Usually port 143/110
+    verify_ssl: bool = True  # Set to False only for trusted local test endpoints
+
+    @model_validator(mode="after")
+    def validate_transport(self) -> EmailServer:
+        if self.protocol not in _VALID_INCOMING_PROTOCOLS:
+            raise ValueError("protocol must be one of: imap, pop3")
+        if self.use_ssl and self.start_ssl:
+            raise ValueError("use_ssl and start_ssl cannot both be enabled")
+        if not 1 <= self.port <= 65535:
+            raise ValueError("port must be between 1 and 65535")
+        return self
 
     @field_serializer("password")
     def serialize_password(self, v: SecretStr, info: SerializationInfo) -> str:
@@ -421,8 +434,16 @@ class EmailSettings(AccountAttributes):
         email_address: str,
         user_name: str,
         password: str,
-        imap_host: str,
+        imap_host: str | None = None,
         smtp_host: str | None = None,
+        incoming_protocol: IncomingProtocol = "imap",
+        pop3_host: str | None = None,
+        pop3_user_name: str | None = None,
+        pop3_password: str | None = None,
+        pop3_port: int = 995,
+        pop3_ssl: bool = True,
+        pop3_start_ssl: bool = False,
+        pop3_verify_ssl: bool = True,
         imap_user_name: str | None = None,
         imap_password: str | None = None,
         imap_port: int = 993,
@@ -441,7 +462,7 @@ class EmailSettings(AccountAttributes):
         drafts_mailbox: str | None = None,
         allow_protocol_commands: bool = False,
     ) -> EmailSettings:
-        for candidate in (password, imap_password, smtp_password):
+        for candidate in (password, imap_password, pop3_password, smtp_password):
             if candidate == keyring_store.SENTINEL:
                 raise ValueError(
                     f"Password value {keyring_store.SENTINEL!r} is reserved for keyring-stored "
@@ -454,13 +475,14 @@ class EmailSettings(AccountAttributes):
             full_name=full_name,
             email_address=email_address,
             incoming=EmailServer(
-                user_name=imap_user_name or user_name,
-                password=imap_password or password,  # pyright: ignore[reportArgumentType]
-                host=imap_host,
-                port=imap_port,
-                use_ssl=imap_ssl,
-                start_ssl=imap_start_ssl,
-                verify_ssl=imap_verify_ssl,
+                user_name=(pop3_user_name or user_name) if incoming_protocol == "pop3" else (imap_user_name or user_name),
+                password=(pop3_password or password) if incoming_protocol == "pop3" else (imap_password or password),  # pyright: ignore[reportArgumentType]
+                host=(pop3_host if incoming_protocol == "pop3" else imap_host) or "",
+                port=pop3_port if incoming_protocol == "pop3" else imap_port,
+                protocol=incoming_protocol,
+                use_ssl=pop3_ssl if incoming_protocol == "pop3" else imap_ssl,
+                start_ssl=pop3_start_ssl if incoming_protocol == "pop3" else imap_start_ssl,
+                verify_ssl=pop3_verify_ssl if incoming_protocol == "pop3" else imap_verify_ssl,
             ),
             outgoing=(
                 EmailServer(
@@ -517,12 +539,18 @@ class EmailSettings(AccountAttributes):
         account_name = os.getenv("MCP_EMAIL_SERVER_ACCOUNT_NAME", "default")
         full_name = os.getenv("MCP_EMAIL_SERVER_FULL_NAME", email_address.split("@")[0])
         user_name = os.getenv("MCP_EMAIL_SERVER_USER_NAME", email_address)
+        incoming_protocol_raw = os.getenv("MCP_EMAIL_SERVER_INCOMING_PROTOCOL", "imap").strip().lower()
+        if incoming_protocol_raw not in _VALID_INCOMING_PROTOCOLS:
+            logger.warning("MCP_EMAIL_SERVER_INCOMING_PROTOCOL must be one of: imap, pop3")
+            return None
+        incoming_protocol: IncomingProtocol = incoming_protocol_raw  # type: ignore[assignment]
         imap_host = os.getenv("MCP_EMAIL_SERVER_IMAP_HOST")
+        pop3_host = os.getenv("MCP_EMAIL_SERVER_POP3_HOST")
         smtp_host = os.getenv("MCP_EMAIL_SERVER_SMTP_HOST")
 
         # Required fields check
-        if not imap_host:
-            logger.warning("Missing required email configuration environment variable: IMAP_HOST")
+        if not (pop3_host if incoming_protocol == "pop3" else imap_host):
+            logger.warning("Missing required incoming mail host environment variable")
             return None
 
         try:
@@ -534,6 +562,14 @@ class EmailSettings(AccountAttributes):
                 password=password,
                 imap_host=imap_host,
                 imap_port=int(os.getenv("MCP_EMAIL_SERVER_IMAP_PORT", "993")),
+                incoming_protocol=incoming_protocol,
+                pop3_host=pop3_host,
+                pop3_port=int(os.getenv("MCP_EMAIL_SERVER_POP3_PORT", "995")),
+                pop3_ssl=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_POP3_SSL"), True),
+                pop3_start_ssl=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_POP3_START_SSL"), False),
+                pop3_verify_ssl=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_POP3_VERIFY_SSL"), True),
+                pop3_user_name=os.getenv("MCP_EMAIL_SERVER_POP3_USER_NAME", user_name),
+                pop3_password=os.getenv("MCP_EMAIL_SERVER_POP3_PASSWORD", password),
                 imap_ssl=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_IMAP_SSL"), True),
                 imap_start_ssl=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_IMAP_START_SSL"), False),
                 imap_verify_ssl=_parse_bool_env(os.getenv("MCP_EMAIL_SERVER_IMAP_VERIFY_SSL"), True),
