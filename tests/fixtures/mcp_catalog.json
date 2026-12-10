@@ -545,8 +545,8 @@
                     "email_ids": {
                         "description": "One or more email_id values to retrieve, supplied as an array (obtained from list_emails_metadata).",
                         "items": {
-                            "maxLength": 10,
-                            "pattern": "^[1-9][0-9]*$",
+                            "maxLength": 70,
+                            "pattern": "^[!-~]+$",
                             "type": "string"
                         },
                         "maxItems": 500,

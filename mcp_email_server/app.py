@@ -12,7 +12,11 @@ from mcp.types import BlobResourceContents, CallToolResult, EmbeddedResource, Te
 from pydantic import Field, ValidationError
 
 from mcp_email_server.application.accounts import AvailableAccount, EffectiveConfiguration
-from mcp_email_server.application.limits import APPLICATION_LIMITS, validate_serialized_result
+from mcp_email_server.application.limits import (
+    APPLICATION_LIMITS,
+    MAX_POP3_UIDL_CHARACTERS,
+    validate_serialized_result,
+)
 from mcp_email_server.application.metadata import ListEmailMetadataQuery
 from mcp_email_server.application.mutations import (
     MUTABLE_EMAIL_FLAGS,
@@ -65,6 +69,7 @@ from mcp_email_server.runtime import close_application_runtime, get_application_
 
 MAX_IMAP_UID_CHARACTERS = len(str(APPLICATION_LIMITS.maximum_imap_uid))
 UidInput = Annotated[str, Field(max_length=MAX_IMAP_UID_CHARACTERS, pattern=r"^[1-9][0-9]*$")]
+EmailIdInput = Annotated[str, Field(max_length=MAX_POP3_UIDL_CHARACTERS, pattern=r"^[!-~]+$")]
 HeaderNameInput = Annotated[
     str, Field(max_length=APPLICATION_LIMITS.content_header_name_bytes, pattern=HEADER_NAME_PATTERN)
 ]
@@ -553,7 +558,7 @@ async def get_emails_content(
         str, Field(max_length=APPLICATION_LIMITS.account_name_bytes, description="The name of the email account.")
     ],
     email_ids: Annotated[
-        list[UidInput],
+        list[EmailIdInput],
         Field(
             min_length=1,
             max_length=APPLICATION_LIMITS.content_email_ids,

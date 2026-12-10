@@ -56,6 +56,11 @@ class ApplicationLimits:
 
 APPLICATION_LIMITS = ApplicationLimits()
 _CANONICAL_IMAP_UID = re.compile(r"[1-9][0-9]*\Z")
+# RFC 1939 permits printable ASCII UIDLs up to 70 octets.  Keep the
+# application boundary equally strict so an opaque POP3 identity cannot carry
+# whitespace, controls, or non-ASCII provider data into a request.
+_POP3_UIDL = re.compile(r"[!-~]+\Z")
+MAX_POP3_UIDL_CHARACTERS = 70
 _MAX_METADATA_SNAPSHOT_ROWS = 100_000
 
 
@@ -157,6 +162,30 @@ def validate_imap_uid(value: object, *, field_name: str = "email_id") -> str:
     if int(value) > APPLICATION_LIMITS.maximum_imap_uid:
         raise ValueError(f"{field_name} exceeds the maximum IMAP UID")
     return value
+
+
+def validate_email_id(value: object, *, field_name: str = "email_id") -> str:
+    """Validate an IMAP UID or an opaque POP3 UIDL.
+
+    Numeric IDs retain the canonical IMAP UID contract. POP3 UIDLs are
+    provider-generated printable ASCII tokens and are validated only for the
+    bounded RFC 1939 token shape; the provider selects the protocol-specific
+    retrieval path after account resolution.
+    """
+
+    if not isinstance(value, str):
+        raise ValueError(  # noqa: TRY004 - preserve shared validation error contract
+            f"{field_name} must be a canonical positive decimal IMAP UID or POP3 UIDL"
+        )
+    if _CANONICAL_IMAP_UID.fullmatch(value) is not None:
+        return validate_imap_uid(value, field_name=field_name)
+    if value.isascii() and len(value) <= MAX_POP3_UIDL_CHARACTERS and _POP3_UIDL.fullmatch(value) is not None:
+        # Keep malformed numeric IMAP IDs (zero/leading zero/overflow) on the
+        # existing validation path instead of silently treating them as UIDLs.
+        if not any(character not in "0123456789" for character in value):
+            raise ValueError(f"{field_name} must be a canonical positive decimal IMAP UID")
+        return value
+    raise ValueError(f"{field_name} must be a canonical positive decimal IMAP UID or POP3 UIDL")
 
 
 def contains_c0_or_del(value: str) -> bool:

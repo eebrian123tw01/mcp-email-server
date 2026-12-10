@@ -4,7 +4,10 @@ import poplib
 
 import pytest
 
+from mcp_email_server.adapters.reads import ClassicReadProvider
+from mcp_email_server.application.reads import GetEmailContentQuery, ReadAccountSnapshot
 from mcp_email_server.config import EmailServer, EmailSettings
+from mcp_email_server.emails.classic import ClassicEmailHandler
 from mcp_email_server.emails.pop3 import Pop3Client, Pop3Error
 from mcp_email_server.log import logger
 from mcp_email_server.web_ui.models import EndpointInput
@@ -44,6 +47,36 @@ class FakePop3:
     def quit(self) -> bytes:
         self.quit_count += 1
         return b"+OK"
+
+
+class ContentFakePop3(FakePop3):
+    UIDL = "E70F4D82456CEC7D68BD7AEFFE5E8B2E"
+
+    def uidl(self) -> tuple[bytes, list[bytes], int]:
+        return b"+OK", [f"1 {self.UIDL}".encode()], 100
+
+    def top(self, number: int, _lines: int) -> tuple[bytes, list[bytes], int]:
+        self.top_retrieved.append(number)
+        return (
+            b"+OK",
+            [
+                b"Subject: POP3 subject\r\nFrom: allowed@example.test\r\n"
+                b"To: recipient@example.test\r\nDate: Thu, 10 Dec 2026 10:00:00 +0000\r\n",
+            ],
+            120,
+        )
+
+    def retr(self, number: int) -> tuple[bytes, list[bytes], int]:
+        self.retrieved.append(number)
+        return (
+            b"+OK",
+            [
+                b"Subject: POP3 subject\r\nFrom: allowed@example.test\r\n"
+                b"To: recipient@example.test\r\nDate: Thu, 10 Dec 2026 10:00:00 +0000\r\n"
+                b"Content-Type: text/plain; charset=utf-8\r\n\r\nPOP3 body",
+            ],
+            200,
+        )
 
 
 def server(**kwargs: object) -> EmailServer:
@@ -162,6 +195,46 @@ async def test_pop3_stat_failure_logs_only_stage_and_exception_type(
 
 
 @pytest.mark.asyncio
+async def test_pop3_metadata_uidl_retrieves_content_through_read_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = ContentFakePop3()
+    monkeypatch.setattr("mcp_email_server.emails.pop3._open", lambda _server: fake)
+    settings = EmailSettings.init(
+        account_name="pop",
+        full_name="Pop User",
+        email_address="pop@example.test",
+        user_name="u",
+        password="p",
+        incoming_protocol="pop3",
+        pop3_host="pop.example",
+        pop3_port=995,
+        pop3_ssl=True,
+        smtp_host=None,
+    )
+    handler = ClassicEmailHandler(settings)
+
+    metadata = await handler.get_emails_metadata(page_size=1)
+    email_id = metadata.emails[0].email_id
+    response = await ClassicReadProvider(handler).get_content(
+        GetEmailContentQuery("pop", (email_id,)),
+        ReadAccountSnapshot(
+            account_name="pop",
+            mode="managed",
+            allowed_senders=(),
+            enable_attachment_download=False,
+        ),
+    )
+
+    assert email_id == ContentFakePop3.UIDL
+    assert response.failed_ids == []
+    assert response.emails[0].email_id == ContentFakePop3.UIDL
+    assert response.emails[0].body == "POP3 body\r\n"
+    assert fake.top_retrieved == [1]
+    assert fake.retrieved == [1]
+
+
+@pytest.mark.asyncio
 async def test_pop3_metadata_uses_headers_without_message_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakePop3()
     monkeypatch.setattr("mcp_email_server.emails.pop3._open", lambda _server: fake)
@@ -205,7 +278,6 @@ async def test_pop3_metadata_ascending_batch_preserves_order(monkeypatch: pytest
 
     assert [uidl for uidl, _raw in metadata] == ["uidl-1", "uidl-2"]
     assert fake.top_retrieved == [1, 2]
-
 
     import time
     from dataclasses import replace

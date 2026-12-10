@@ -31,7 +31,7 @@ from mcp_email_server.app import (
 )
 from mcp_email_server.application import limits as limits_module
 from mcp_email_server.application.accounts import AvailableAccount, EffectiveConfiguration
-from mcp_email_server.application.limits import APPLICATION_LIMITS
+from mcp_email_server.application.limits import APPLICATION_LIMITS, MAX_POP3_UIDL_CHARACTERS
 from mcp_email_server.application.mutations import (
     AppendMutationOutcome,
     ArchiveMutationOutcome,
@@ -407,7 +407,7 @@ class TestMcpTools:
 
         content_ids = tools["get_emails_content"]["email_ids"]
         assert content_ids["maxItems"] == APPLICATION_LIMITS.content_email_ids
-        assert content_ids["items"]["maxLength"] == len(str(APPLICATION_LIMITS.maximum_imap_uid))
+        assert content_ids["items"]["maxLength"] == MAX_POP3_UIDL_CHARACTERS
         for tool_name in (
             "delete_emails",
             "set_email_flags",

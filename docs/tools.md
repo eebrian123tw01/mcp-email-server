@@ -464,19 +464,22 @@ Chinese labels are widened as follows:
   kana and Cyrillic differently. A GB18030-only or HKSCS character there still
   degrades that word to replacement characters.
 
-A request accepts 1 to 500 canonical positive decimal ASCII IMAP UIDs; zero,
-leading zero, non-ASCII digits, signs, ranges, sets, and values above the IMAP UID
-limit are rejected before provider access. The provider adapter repeats this
-validation before opening an IMAP connection as defense in depth. Raw messages
-above 50 MiB are rejected before MIME parsing. The production provider also
-counts each returned body's UTF-8 bytes before retaining it and stops immediately
-if the batch would exceed the 50 MiB aggregate body budget; the application
-validates the aggregate again at its provider boundary. Thread headers and
-selected name/value pairs are limited to 64 KiB each and count toward the 4 MiB
-aggregate returned-header budget. Up to 256 selected header occurrences can be
-returned per message. Over-limit results fail explicitly rather than silently
-returning a partial header chain. To read the body without selected headers,
-retry with `include_headers=[]`.
+For IMAP accounts, a request accepts 1 to 500 canonical positive decimal ASCII
+IMAP UIDs; zero, leading zero, non-ASCII digits, signs, ranges, sets, and values
+above the IMAP UID limit are rejected before provider access. For POP3 accounts,
+`email_ids` accepts the opaque printable-ASCII UIDLs returned by
+`list_emails_metadata` (up to 70 characters), and the same UIDL is used to fetch
+that message's content. The provider adapter repeats IMAP UID validation before
+opening an IMAP connection as defense in depth. Raw messages above 50 MiB are
+rejected before MIME parsing. The production provider also counts each returned
+body's UTF-8 bytes before retaining it and stops immediately if the batch would
+exceed the 50 MiB aggregate body budget; the application validates the aggregate
+again at its provider boundary. Thread headers and selected name/value pairs are
+limited to 64 KiB each and count toward the 4 MiB aggregate returned-header
+budget. Up to 256 selected header occurrences can be returned per message.
+Over-limit results fail explicitly rather than silently returning a partial header
+chain. To read the body without selected headers, retry with
+`include_headers=[]`.
 
 When the complete valid batch exceeds the inline MCP response ceiling, the
 server writes the canonical JSON response to a randomly named owner-only file in

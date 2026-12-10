@@ -68,16 +68,31 @@ class ClassicReadProvider:
         aggregate_serialized_email_bytes = 0
         for email_id in query.email_ids:
             try:
-                email_data = await self._handler.incoming_client.get_email_body_by_id(
-                    email_id,
-                    query.mailbox,
-                    False,
-                    allowed_senders=list(account.allowed_senders),
-                    body_offset=query.body_offset,
-                    max_body_length=query.max_body_length,
-                    include_headers=query.include_headers,
-                    include_html=query.include_html,
-                    enable_pgp_decryption=account.enable_pgp_decryption and local_stdio_read.get(),
+                incoming = self._handler.incoming_client
+                is_pop3 = getattr(getattr(incoming, "email_server", None), "protocol", None) == "pop3"
+                email_data = (
+                    await self._handler._get_pop3_body(
+                        email_id,
+                        query.mailbox,
+                        list(account.allowed_senders),
+                        query.body_offset,
+                        query.max_body_length,
+                        query.include_headers,
+                        account.enable_pgp_decryption and local_stdio_read.get(),
+                        query.include_html,
+                    )
+                    if is_pop3
+                    else await self._handler.incoming_client.get_email_body_by_id(
+                        email_id,
+                        query.mailbox,
+                        False,
+                        allowed_senders=list(account.allowed_senders),
+                        body_offset=query.body_offset,
+                        max_body_length=query.max_body_length,
+                        include_headers=query.include_headers,
+                        include_html=query.include_html,
+                        enable_pgp_decryption=account.enable_pgp_decryption and local_stdio_read.get(),
+                    )
                 )
                 if not email_data:
                     failed_ids.append(email_id)
@@ -488,6 +503,7 @@ class LocalReadBackend:
                 enable_attachment_download=resolved.settings.enable_attachment_download,
                 enable_attachment_content=resolved.settings.enable_attachment_content,
                 enable_pgp_decryption=resolved.settings.enable_pgp_decryption,
+                incoming_protocol=resolved.account.incoming.protocol,
                 tag_registry=ImapKeywordRegistry.from_tags(resolved.account.tags),
             ),
         )

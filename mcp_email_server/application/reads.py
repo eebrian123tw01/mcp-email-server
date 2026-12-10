@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 from mcp_email_server.application.limits import (
     APPLICATION_LIMITS,
     validate_controlled_string,
+    validate_email_id,
     validate_imap_uid,
     validate_serialized_result,
 )
@@ -75,6 +76,7 @@ class ReadAccountSnapshot:
     enable_attachment_download: bool
     enable_attachment_content: bool = False
     enable_pgp_decryption: bool = False
+    incoming_protocol: str = "imap"
     tag_registry: ImapKeywordRegistry = field(default_factory=ImapKeywordRegistry)
 
 
@@ -110,9 +112,10 @@ class GetEmailContentQuery:
     include_headers: tuple[str, ...] = DEFAULT_CONTENT_HEADERS
     include_html: bool = False
 
-    def validate(self) -> None:
+    def validate(self, *, validate_ids: bool = True) -> None:
         _validate_account_name(self.account_name)
-        _validate_email_ids(self.email_ids)
+        if validate_ids:
+            _validate_email_ids(self.email_ids)
         _validate_mailbox(self.mailbox)
         if self.body_offset < 0:
             raise ValueError("body_offset must not be negative")
@@ -219,11 +222,14 @@ def _validate_mailbox(value: str) -> None:
     )
 
 
-def _validate_email_ids(values: tuple[str, ...]) -> None:
+def _validate_email_ids(values: tuple[str, ...], *, allow_pop3_uidls: bool = False) -> None:
     if not values or len(values) > MAX_CONTENT_EMAIL_IDS:
         raise ValueError(f"email_ids must contain between 1 and {MAX_CONTENT_EMAIL_IDS} values")
     for value in values:
-        validate_imap_uid(value, field_name="email_ids item")
+        if allow_pop3_uidls:
+            validate_email_id(value, field_name="email_ids item")
+        else:
+            validate_imap_uid(value, field_name="email_ids item")
 
 
 _MAILBOX_LIST_ADAPTER = TypeAdapter(list[MailboxInfo])
@@ -362,9 +368,10 @@ class EmailContentService:
         return preview
 
     async def execute(self, query: GetEmailContentQuery) -> EmailContentBatchResponse:
-        query.validate()
+        query.validate(validate_ids=False)
         account = self._accounts.resolve(query.account_name)
         access = self._providers.open(account.account_name, expected_mode=account.mode)
+        _validate_email_ids(query.email_ids, allow_pop3_uidls=access.account.incoming_protocol == "pop3")
         response = await _bounded_provider_call(access.provider.get_content(query, access.account))
         if any(email.pgp_status == "decrypted" for email in response.emails):
             current = self._accounts.resolve(query.account_name, expected_mode=access.account.mode)

@@ -750,8 +750,11 @@ not downloaded for metadata listing). Each metadata request polls at most its
 `page_size` unseen UIDLs, newest-first by default (or oldest-first for `order =
 "asc"`); repeat the request to cover later UIDLs. This bounded polling is
 process-local and does not change the server mailbox. Body, text, and attachment
-filters are rejected for POP3 metadata requests; use the content tool for body
-retrieval. Flag filters, mailbox mutations, move/archive, and mailbox creation
+filters are rejected for POP3 metadata requests; use `get_emails_content` for body
+retrieval. The `email_id` returned by POP3 metadata is the server's opaque
+printable-ASCII UIDL (up to 70 characters); pass that exact value to
+`get_emails_content` to retrieve the matching message. Flag filters, mailbox
+mutations, move/archive, and mailbox creation
 are rejected with an explicit POP3 limitation rather than being sent as IMAP
 commands. UIDL state is process-local, so restarting the server may cause
 already observed messages to be returned again.
