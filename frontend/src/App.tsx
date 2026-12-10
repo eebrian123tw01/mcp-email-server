@@ -93,20 +93,22 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
           catalogRevisionHint={activeRevisionHint}
           onStatusChange={setManagementStatus}
           onNavigate={setView}
-          children={() => null}
-        />
-        {catalogReady && catalogTarget ? (
-          view === 'accounts'
-            ? <AccountsPanel key={workspaceKey} api={api} target={catalogTarget} onChanged={notifyConfigurationChanged} />
-            : <SettingsPanel
-                key={workspaceKey}
-                api={api}
-                target={catalogTarget}
-                hasLegacySource={legacyHasContent(managementStatus)}
-                onChanged={notifyConfigurationChanged}
-                onPolicyRevision={(revision) => setCatalogRevisionHint({ workspace: workspaceKey, revision })}
-              />
-        ) : null}
+        >
+          {(setupDetails, reloadStatus) => catalogReady && catalogTarget ? (
+            view === 'accounts'
+              ? <AccountsPanel key={workspaceKey} api={api} target={catalogTarget} onChanged={notifyConfigurationChanged} />
+              : <SettingsPanel
+                  key={workspaceKey}
+                  api={api}
+                  target={catalogTarget}
+                  hasLegacySource={legacyHasContent(managementStatus)}
+                  onChanged={notifyConfigurationChanged}
+                  onPolicyRevision={(revision) => setCatalogRevisionHint({ workspace: workspaceKey, revision })}
+                  reloadStatus={reloadStatus}
+                  setupDetails={setupDetails}
+                />
+          ) : null}
+        </StatusPanel>
       </main>
       <footer><span>{tr('This interface manages settings only. It cannot read mail.')}</span><span>{tr('Available only on this device')}</span></footer>
     </div>

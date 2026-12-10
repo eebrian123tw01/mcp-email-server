@@ -96,6 +96,11 @@ describe('language selection', () => {
     expect(translate('0 accounts ready to import', 'en')).toBe('0 accounts ready to import')
     expect(translate('1 account ready to import', 'en')).toBe('1 account ready to import')
     expect(translate('2 accounts ready to import', 'en')).toBe('2 accounts ready to import')
+    expect(translate('No account changes', 'zh-TW')).toBe('沒有帳戶變更')
+    expect(translate('Safety settings to copy', 'zh-TW')).toBe('要複製的安全性設定')
+    expect(translate('I reviewed these changes.', 'zh-TW')).toBe('我已檢視這些變更。')
+    expect(translate('Import settings', 'zh-TW')).toBe('匯入設定')
+    expect(translate('Settings changed elsewhere', 'zh-TW')).toBe('設定已在其他位置變更')
     expect(translate('Failed to fetch', 'zh-TW')).toBe('網路要求失敗。請再試一次。')
   })
 
