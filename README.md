@@ -83,6 +83,25 @@ V2 release, add the following server definition to the MCP client:
 }
 ```
 
+As an optional alternative, run the `mcp-email-pop3` branch directly from the
+owner's GitHub fork:
+
+```json
+{
+  "mcpServers": {
+    "mcp-email-server": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/eebrian123tw01/mcp-email-server@mcp-email-pop3",
+        "mcp-email-server",
+        "stdio"
+      ]
+    }
+  }
+}
+```
+
 Restart the MCP client after updating its configuration. When testing this
 source checkout before publication, invoke `uv run --directory
 /absolute/path/to/mcp-email-server mcp-email-server stdio` instead of pairing a
