@@ -152,7 +152,7 @@ function AdvancedEndpointFields({
     : nextTransport === 'tls' ? 465 : 587
   return (
     <details className="inline-details advanced-fields">
-      <summary>More {label} options</summary>
+      <summary>{`More ${label} options`}</summary>
       <div className="details-body form-grid">
         {id === 'incoming' ? <div><label htmlFor={`${id}-protocol`}>Incoming protocol</label><select id={`${id}-protocol`} value={protocol} onChange={(event) => {
           const nextProtocol = event.target.value as 'imap' | 'pop3'

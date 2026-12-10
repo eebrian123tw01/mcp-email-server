@@ -73,20 +73,30 @@ export const translations: Readonly<Record<string, string>> = {
   'Settings & help': '設定與說明', 'Import email accounts': '匯入電子郵件帳戶', 'Existing configuration': '現有設定', 'Check again': '再次檢查', 'Nothing is copied until you review and confirm. The original settings are left unchanged.': '在您檢視並確認前，不會複製任何資料。原始設定會保持不變。', 'Review the source before copying any settings.': '複製任何設定前，請先檢視來源。', 'Prepare a private copy, then review exactly what will be imported.': '準備私人副本，然後確實檢視要匯入的內容。', 'Finish setup to verify the saved passwords and use these settings.': '完成設定以驗證已儲存的密碼並使用這些設定。', 'I reviewed these accounts and want to copy them.': '我已檢視這些帳戶，並要複製它們。', 'Created': '建立時間', 'Source ID:': '來源 ID：', 'Account settings version:': '帳戶設定版本：', 'safety settings version:': '安全性設定版本：', 'Checking existing settings…': '正在檢查現有設定…', 'account ready to import': '個帳戶已準備匯入', 'Safety settings will also be copied.': '安全性設定也會一併複製。', 'Safety settings are already up to date.': '安全性設定已是最新。', 'These account types cannot be copied automatically:': '這些帳戶類型無法自動複製：', 'Source details': '來源詳細資料', 'Technical preview details': '技術預覽詳細資料', 'Finish setup': '完成設定', 'Import accounts': '匯入帳戶', 'Accounts are already copied.': '帳戶已複製。', 'The earlier settings will stay unchanged.': '先前的設定會保持不變。', 'Advanced protocol commands are enabled in this source, including raw mailbox deletion and expunge. This permission will be copied.': '此來源已啟用進階通訊協定指令，包括直接刪除信箱和 expunge。此權限會一併複製。', 'Not configured': '未設定', 'Default Sent folder': '預設寄件備份資料夾', 'Off': '關閉', 'Incoming:': '收信：', 'Outgoing:': '寄信：', 'Sent copy:': '寄件備份：', 'password from': '密碼來源：', 'secure password storage': '安全密碼儲存空間', 'the environment setup': '環境設定', 'the earlier settings file': '先前的設定檔', 'Add missing password': '新增缺少的密碼', 'Already imported': '已匯入', 'Needs review': '需要檢視', 'One or more accounts conflict with saved settings. Resolve them before importing.': '一個或多個帳戶與已儲存設定衝突。請先解決衝突再匯入。',
   'Diagnostics': '診斷', 'Troubleshooting checks': '疑難排解檢查', 'Run these only when setup or email search is not working. Results never contain passwords or mail content.': '只有在設定或電子郵件搜尋無法運作時才執行這些檢查。結果不會包含密碼或郵件內容。', 'Check account setup': '檢查帳戶設定', 'Running…': '執行中…', 'Account setup': '帳戶設定', 'Enabled accounts': '已啟用帳戶', 'Old passwords to clean up': '待清理的舊密碼', 'Email search': '電子郵件搜尋', 'Check email search index': '檢查電子郵件搜尋索引', 'Checking…': '檢查中…', 'Working': '運作中', 'Needs attention': '需要注意', 'Unavailable': '無法使用', 'Accounts ready for search': '可供搜尋的帳戶', 'Search updates pending': '待處理的搜尋更新', 'Email search is working.': '電子郵件搜尋運作正常。', 'Some accounts are not fully available in search yet.': '部分帳戶尚未完全提供搜尋功能。', 'Email search status is unavailable.': '電子郵件搜尋狀態無法使用。',
   'Mutation grants': '變更權限', 'Permission preset': '權限預設集', 'Read/write': '讀取／寫入', 'Read only': '僅讀取', 'Draft assistant': '草稿助理', 'Organizer': '整理工具', 'Custom': '自訂', 'Presets only edit these five grants. Reading is always available; other safety and provider checks still apply.': '預設集只會編輯這五項權限。讀取一律可用；其他安全性和服務提供者檢查仍會套用。', 'Draft — save drafts': '草稿 — 儲存草稿', 'Organize — flags, tags, move and archive': '整理 — 旗標、標籤、移動和封存', 'Delete — trash or delete messages': '刪除 — 移至垃圾桶或刪除郵件', 'Send — send, reply and forward': '寄信 — 寄送、回覆和轉寄', 'Append — import messages': '附加 — 匯入郵件', 'Read only (no mutations)': '僅讀取（無變更權限）',
-  'Global permissions:': '全域權限：', 'Global defaults apply to accounts that inherit. Account overrides replace this list; an explicit empty account list remains read-only regardless of global defaults.': '全域預設值會套用至繼承權限的帳戶。帳戶覆寫會取代此清單；明確的空帳戶清單無論全域預設值為何都保持僅讀取。', 'Safety settings': '安全性設定', 'Allowed recipients': '允許的收件者', 'Recipient': '收件者', 'Add recipient': '新增收件者', 'Allowed senders': '允許的寄件者', 'Sender pattern': '寄件者模式', 'Add sender pattern': '新增寄件者模式', 'Allow attachments to be saved as files': '允許將附件儲存為檔案', 'Allow attachments to be returned through MCP': '允許透過 MCP 傳回附件', 'Decrypt PGP/MIME emails locally using GnuPG': '使用 GnuPG 在本機解密 PGP/MIME 郵件', 'Show when an email action is blocked by these settings': '顯示電子郵件操作遭這些設定封鎖的情況', 'Save safety settings': '儲存安全性設定', 'Safety settings saved.': '安全性設定已儲存。', 'Loading safety settings…': '正在載入安全性設定…',
+  'Global permissions:': '全域權限：', 'Global defaults apply to accounts that inherit. Account overrides replace this list; an explicit empty account list remains read-only regardless of global defaults.': '全域預設值會套用至繼承權限的帳戶。帳戶覆寫會取代此清單；明確的空帳戶清單無論全域預設值為何都保持僅讀取。', 'Safety settings': '安全性設定', 'Allowed recipients': '允許的收件者', 'Recipient': '收件者', 'Add recipient': '新增收件者', 'Allowed senders': '允許的寄件者', 'Sender pattern': '寄件者模式', 'Add sender pattern': '新增寄件者模式', 'Add addresses or glob patterns such as *@example.com. * allows all recipients for sending, forwarding, and drafts. Empty blocks sending and any supplied draft recipients; recipientless drafts remain allowed.': '新增地址或 glob 模式，例如 *@example.com。* 允許寄件、轉寄及草稿使用所有收件者。留空會封鎖寄件及任何提供的草稿收件者；沒有收件者的草稿仍可使用。', 'Add addresses or patterns to restrict readable senders. Empty means all senders may be read.': '新增地址或模式以限制可讀取的寄件者。留空表示可讀取所有寄件者。', 'Allow attachments to be saved as files': '允許將附件儲存為檔案', 'Allow attachments to be returned through MCP': '允許透過 MCP 傳回附件', 'Decrypt PGP/MIME emails locally using GnuPG': '使用 GnuPG 在本機解密 PGP/MIME 郵件', 'Show when an email action is blocked by these settings': '顯示電子郵件操作遭這些設定封鎖的情況', 'Save safety settings': '儲存安全性設定', 'Safety settings saved.': '安全性設定已儲存。', 'Loading safety settings…': '正在載入安全性設定…',
   'Confirm when you want the mail server to use them after restart.': '確認您要讓郵件伺服器在重新啟動後使用這些帳戶。', 'These accounts will be used after the mail server restarts.': '郵件伺服器重新啟動後將使用這些帳戶。', 'Restart the mail server to apply this change.': '請重新啟動郵件伺服器以套用此變更。', 'Refresh or review technical details.': '請重新整理或檢視技術詳細資料。', 'Open technical details below for recovery information.': '請開啟下方的技術詳細資料以取得復原資訊。', 'Fix the earlier settings before importing them.': '匯入前請先修正先前的設定。',
   'Type the account nickname': '輸入帳戶暱稱', 'Cancel': '取消', 'Review the latest settings': '檢視最新設定', 'These settings changed in another window or process, so your action was not repeated. Review the current values before trying again.': '這些設定已在其他視窗或程序中變更，因此未重複執行您的操作。請檢視目前值後再試一次。', 'Got it': '知道了',
   'Account name': '帳戶名稱', 'Account version': '帳戶版本', 'Settings version': '設定版本', 'Settings source': '設定來源', 'Safety settings version': '安全性設定版本', 'Active settings source': '使用中的設定來源', 'Changed setting': '已變更的設定', 'Previous settings': '先前的設定', 'New account settings': '新的帳戶設定', 'Updated elsewhere': '已在其他位置更新',
-  'The request failed. Try again.': '要求失敗。請再試一次。', 'Something went wrong. Try again.': '發生問題。請再試一次。', 'Enable at least one account before using these settings.': '使用這些設定前，請至少啟用一個帳戶。', 'Setup needs attention. Review the account settings and try again.': '設定需要注意。請檢視帳戶設定後再試一次。', 'Password storage unavailable.': '密碼儲存空間無法使用。',
+  'The request failed. Try again.': '要求失敗。請再試一次。', 'Failed to fetch': '網路要求失敗。請再試一次。', 'Something went wrong. Try again.': '發生問題。請再試一次。', 'Enable at least one account before using these settings.': '使用這些設定前，請至少啟用一個帳戶。', 'Setup needs attention. Review the account settings and try again.': '設定需要注意。請檢視帳戶設定後再試一次。', 'Password storage unavailable.': '密碼儲存空間無法使用。',
   'Account storage is unavailable. Reopen the app and review Setup details.': '帳戶儲存空間無法使用。請重新開啟應用程式並檢視「設定詳細資料」。', 'Account storage is not ready. Return to setup status and prepare it before continuing.': '帳戶儲存空間尚未準備好。請返回設定狀態並先準備好再繼續。', 'The app could not complete that action. Try again.': '應用程式無法完成該操作。請再試一次。', 'Some entered values are invalid. Review the form and try again.': '部分輸入值無效。請檢視表單後再試一次。', 'This local session has ended. Close the page and reopen the app.': '本機工作階段已結束。請關閉頁面並重新開啟應用程式。',
 }
 
+const translateGrantList = (value: string): string => value
+  .replace(/\bRead\b/g, '讀取')
+  .replace(/\bdraft\b/g, '草稿')
+  .replace(/\borganize\b/g, '整理')
+  .replace(/\bdelete\b/g, '刪除')
+  .replace(/\bsend\b/g, '寄信')
+  .replace(/\bappend\b/g, '附加')
+  .replace(/, /g, '、')
+
 const dynamicTranslations: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
+  [/^Global permissions: (.+)\.$/, (m) => `全域權限：${translateGrantList(m[1] ?? '')}。`],
   [/^More (incoming|outgoing) mail options$/, (m) => `更多${m[1] === 'incoming' ? '收信' : '寄信'}郵件選項`],
-  [/^Effective permissions: (.+)\.$/, (m) => `有效權限：${(m[1] ?? '').replace(/\bdraft\b/g, '草稿').replace(/\borganize\b/g, '整理').replace(/\bdelete\b/g, '刪除').replace(/\bsend\b/g, '寄信').replace(/\bappend\b/g, '附加')}。`],
+  [/^Effective permissions: (.+)\.$/, (m) => `有效權限：${translateGrantList(m[1] ?? '')}。`],
   [/^Account settings version: (\d+); safety settings version: (\d+)$/, (m) => `帳戶設定版本：${m[1]}；安全性設定版本：${m[2]}`],
   [/^Permission source: (Inherited from global policy|Account override \(replaces global grants\))\.$/, (m) => `權限來源：${m[1] === 'Inherited from global policy' ? '繼承自全域原則' : '帳戶覆寫（取代全域權限）'}。`],
-  [/^Read \+ (.+)$/, (m) => `讀取 + ${m[1]}`],
+  [/^Read \+ (.+)$/, (m) => `讀取 + ${translateGrantList(m[1] ?? '')}`],
   [/^Edit (.+)$/, (m) => `編輯 ${m[1]}`], [/^Remove (.+)\? Type the account nickname (.+) to confirm\.$/, (m) => `要移除 ${m[1]} 嗎？請輸入帳戶暱稱 ${m[2]} 以確認。`],
   [/^Remove the (IMAP|SMTP) password from (.+)\? This connection will stop working\.$/, (m) => `要從 ${m[2]} 移除 ${m[1]} 密碼嗎？此連線將停止運作。`],
   [/^Cleanup removed (\d+) item\(s\); (\d+) still need attention\.$/, (m) => `已清理 ${m[1]} 個項目；仍有 ${m[2]} 個需要注意。`], [/^Cleanup complete\. (\d+) item\(s\) removed\.$/, (m) => `清理完成。已移除 ${m[1]} 個項目。`],
@@ -121,7 +131,15 @@ export function translate(value: string, language: Language): string {
 const originalText = new WeakMap<Text, { source: string; rendered: string }>()
 const originalAttributes = new WeakMap<HTMLElement, Record<string, { source: string; rendered: string }>>()
 
-function translateDocument(language: Language): void {
+function translateTextNode(value: string, language: Language): string {
+  const leading = value.match(/^\s*/)?.[0] ?? ''
+  const trailing = value.match(/\s*$/)?.[0] ?? ''
+  const content = value.slice(leading.length, value.length - trailing.length)
+  if (content === '.' && language === 'zh-TW') return `${leading}。${trailing}`
+  return content ? `${leading}${translate(content, language)}${trailing}` : value
+}
+
+export function translateDocument(language: Language): void {
   if (typeof document === 'undefined') return
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   const nodes: Text[] = []
@@ -131,7 +149,7 @@ function translateDocument(language: Language): void {
     const current = text.textContent ?? ''
     const previous = originalText.get(text)
     const source = previous && current === previous.rendered ? previous.source : current
-    const translated = translate(source, language)
+    const translated = translateTextNode(source, language)
     originalText.set(text, { source, rendered: translated })
     if (translated !== current) text.textContent = translated
   }

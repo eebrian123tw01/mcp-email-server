@@ -74,7 +74,7 @@ export function ImportPanel({ api, onChanged }: { api: ManagementApi; onChanged?
       {busy ? <p role="status">Checking existing settings…</p> : null}
       {plan ? (
         <div className="import-preview">
-          <div className="import-summary"><strong>{changeCount} account{changeCount === 1 ? '' : 's'} ready to import</strong><span>{plan.policy_action === 'update' ? 'Safety settings will also be copied.' : 'Safety settings are already up to date.'}</span></div>
+          <div className="import-summary"><strong>{`${changeCount} account${changeCount === 1 ? '' : 's'} ready to import`}</strong><span>{plan.policy_action === 'update' ? 'Safety settings will also be copied.' : 'Safety settings are already up to date.'}</span></div>
           {plan.unsupported_provider_names.length ? <div className="warning" role="status"><strong>These account types cannot be copied automatically:</strong> {plan.unsupported_provider_names.join(', ')}</div> : null}
           <div className="import-account-list">
             {plan.accounts.map((item) => (
