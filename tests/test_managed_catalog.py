@@ -196,6 +196,19 @@ def test_managed_catalog_enforces_account_and_policy_cardinality(monkeypatch, tm
     assert len(catalog.list_accounts()) == 1
 
 
+def test_list_accounts_includes_incoming_protocol(tmp_path: Path) -> None:
+    catalog = _catalog(tmp_path)
+    catalog.add_account(
+        name="pop3",
+        full_name="Alice",
+        email_address="alice@example.test",
+        incoming=_server().model_copy(update={"protocol": "pop3"}),
+        outgoing=None,
+    )
+
+    assert catalog.list_accounts()[0].incoming_protocol == "pop3"
+
+
 def test_initialize_creates_minimal_private_catalog(tmp_path):
     catalog = _catalog(tmp_path)
 

@@ -111,6 +111,7 @@ class AccountSummary:
     has_outgoing: bool
     incoming_binding: str
     outgoing_binding: str | None
+    incoming_protocol: IncomingProtocol = "imap"
 
 
 @dataclass(frozen=True)

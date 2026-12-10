@@ -68,6 +68,7 @@ export interface AccountSummary {
   has_outgoing: boolean
   incoming_binding: BindingState
   outgoing_binding: BindingState | null
+  incoming_protocol?: 'imap' | 'pop3'
 }
 
 export interface AccountDetails extends AccountSummary {

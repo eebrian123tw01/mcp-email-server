@@ -1381,6 +1381,7 @@ class ManagedCatalog:
             rows = connection.execute(
                 """SELECT a.name, a.email_address, a.enabled, a.revision,
                           EXISTS(SELECT 1 FROM endpoint e WHERE e.account_id = a.id AND e.role = 'outgoing') has_outgoing,
+                          (SELECT protocol FROM endpoint e WHERE e.account_id = a.id AND e.role = 'incoming' LIMIT 1) incoming_protocol,
                           (SELECT status FROM secret_binding b WHERE b.account_id = a.id AND b.role = 'incoming'
                            ORDER BY CASE status WHEN 'ACTIVE' THEN 0 ELSE 1 END, created_at DESC LIMIT 1) incoming_binding,
                           (SELECT status FROM secret_binding b WHERE b.account_id = a.id AND b.role = 'outgoing'
@@ -1396,6 +1397,7 @@ class ManagedCatalog:
                 has_outgoing=bool(row["has_outgoing"]),
                 incoming_binding=row["incoming_binding"] or "MISSING",
                 outgoing_binding=row["outgoing_binding"],
+                incoming_protocol=row["incoming_protocol"] or "imap",
             )
             for row in rows
         ]

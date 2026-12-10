@@ -31,6 +31,24 @@ test('waits for catalog revision and global grants before offering account creat
   ))
 })
 
+test('labels ready incoming accounts with their configured protocol', async () => {
+  const api = createMockApi()
+  vi.mocked(api.accounts).mockResolvedValue([
+    {
+      name: 'pop3', email_address: 'pop3@example.test', enabled: true, revision: 1,
+      has_outgoing: false, incoming_binding: 'ACTIVE', outgoing_binding: null, incoming_protocol: 'pop3',
+    },
+    {
+      name: 'imap', email_address: 'imap@example.test', enabled: true, revision: 1,
+      has_outgoing: false, incoming_binding: 'ACTIVE', outgoing_binding: null, incoming_protocol: 'imap',
+    },
+  ])
+  render(<AccountsPanel api={api} target={target} />)
+
+  expect(await screen.findByText('POP3: Ready')).toBeVisible()
+  expect(screen.getByText('IMAP: Ready')).toBeVisible()
+})
+
 test('starts with email and password, then derives editable connection details', async () => {
   const user = userEvent.setup()
   const api = createMockApi()

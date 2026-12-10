@@ -577,7 +577,7 @@ export function AccountsPanel({ api, target, onChanged }: { api: ManagementApi; 
                 <div className="account-identity"><span className="account-avatar" aria-hidden="true"><Mail size={18} /></span><div><h2>{account.email_address}</h2><p>{account.name}</p></div></div>
                 <div className="account-statuses">
                   <span className={`status-pill${account.enabled ? '' : ' status-pill-muted'}`}>{account.enabled ? 'Enabled' : 'Paused'}</span>
-                  <span className={`status-pill${account.incoming_binding !== 'ACTIVE' ? ' status-pill-attention' : ''}`}>IMAP: {bindingLabel(account.incoming_binding)}</span>
+                  <span className={`status-pill${account.incoming_binding !== 'ACTIVE' ? ' status-pill-attention' : ''}`}>{account.incoming_protocol === 'pop3' ? 'POP3' : 'IMAP'}: {bindingLabel(account.incoming_binding)}</span>
                   {account.has_outgoing ? <span className={`status-pill${account.outgoing_binding !== 'ACTIVE' ? ' status-pill-attention' : ''}`}>SMTP: {bindingLabel(account.outgoing_binding)}</span> : <span className="status-pill status-pill-muted">Receive only</span>}
                 </div>
                 <div className="account-actions">
