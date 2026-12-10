@@ -12,6 +12,7 @@ export default defineConfig({
   use: {
     browserName: 'chromium',
     headless: true,
+    locale: 'en-US',
     screenshot: 'off',
     trace: 'off',
     video: 'off',

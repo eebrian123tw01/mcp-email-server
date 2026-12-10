@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { detectLanguage, LANGUAGE_STORAGE_KEY, readLanguage, saveLanguage } from './i18n'
+import { detectLanguage, LANGUAGE_STORAGE_KEY, readLanguage, saveLanguage, translate, translations } from './i18n'
 
 afterEach(() => {
   window.localStorage.clear()
@@ -35,6 +35,27 @@ describe('language selection', () => {
     saveLanguage('en')
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en')
     expect(readLanguage()).toBe('en')
+  })
+
+  test('keeps the management UI source strings covered by Traditional Chinese translations', () => {
+    const required = [
+      'Email accounts', 'Settings & help', 'Add email account', 'Account permissions',
+      'Incoming mail server', 'Outgoing mail (optional)', 'Password', 'Remove account',
+      'Import existing settings', 'Sending & attachment safety', 'Troubleshooting',
+      'Allowed recipients', 'Allowed senders', 'Check account setup', 'Check email search index',
+      'Review the latest settings', 'Got it',
+    ]
+    for (const key of required) {
+      expect(translations[key], `missing translation for ${key}`).toBeTruthy()
+      expect(translate(key, 'zh-TW'), `untranslated string ${key}`).not.toBe(key)
+    }
+  })
+
+  test('translates interpolated status, notification, and accessible-label messages', () => {
+    expect(translate('Edit alex@example.com', 'zh-TW')).toBe('編輯 alex@example.com')
+    expect(translate('Cleanup complete. 2 item(s) removed.', 'zh-TW')).toBe('清理完成。已移除 2 個項目。')
+    expect(translate('Remove tag 2: work', 'zh-TW')).toBe('移除標籤 2：work')
+    expect(translate('IMAP password saved.', 'zh-TW')).toBe('IMAP 密碼已儲存。')
   })
 
   test('persists an explicit Traditional Chinese choice', () => {

@@ -103,6 +103,11 @@ Traditional Chinese tags and English otherwise. An explicit choice is stored
 only as a non-sensitive browser presentation preference; it is not sent to the
 server, does not affect the session, and never changes managed account or
 credential state.
+The Traditional Chinese locale also covers management forms, validation and
+error states, status/loading/empty states, notifications, conflict summaries,
+and accessible labels. Protocol and product names, configuration identifiers,
+and technical values remain English intentionally so that users can match them
+with provider and configuration documentation.
 
 Web/application errors expose only bounded categories and fixed safe messages,
 never exception text. Management access logs contain only a fixed operation id,

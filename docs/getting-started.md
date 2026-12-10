@@ -132,8 +132,13 @@ management UI includes a **Language** menu with English and Traditional Chinese.
 On first visit it follows the browser's preferred language (Traditional Chinese
 for `zh-TW`, `zh-Hant`, `zh-HK`, and related Traditional Chinese tags; English
 otherwise). A selection made in the menu is stored only in this browser's local
-preferences and does not change managed account settings. The attachment settings distinguish saving files on the server from returning bytes
-through MCP for clients such as ChatGPT apps. Ordinary labels and errors use task language;
+preferences and does not change managed account settings. The Traditional
+Chinese locale covers all management routes, including account forms,
+credentials, import review, safety controls, diagnostics, validation, loading
+and empty states, notifications, conflict dialogs, and accessible labels.
+Protocol and product names (`IMAP`, `POP3`, `SMTP`, `OAuth`, `MCP`, `API`),
+configuration identifiers, host names, email addresses, and technical values
+remain in English intentionally. Ordinary labels and errors use task language;
 storage and concurrency terms are kept out of the primary workflow. Account creation
 becomes available after the account list and inherited permissions finish loading.
 Optional
