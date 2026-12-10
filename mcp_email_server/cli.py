@@ -27,6 +27,7 @@ from mcp_email_server.application.management import (
     validate_endpoint,
 )
 from mcp_email_server.application.mutation_policy import parse_mutations
+from mcp_email_server.application.senders import SENDER_ENTRIES, AllowedFromAddress, SenderEntries
 from mcp_email_server.imap_keywords import ImapKeywordTag
 from mcp_email_server.runtime import get_application_runtime
 from mcp_email_server.stdio import run_bounded_stdio
@@ -58,6 +59,9 @@ LOOPBACK_ALLOWED_ORIGINS = ["http://127.0.0.1:*", "http://localhost:*", "http://
 WILDCARD_IPV4_BIND_HOST = "0.0.0.0"  # noqa: S104
 WILDCARD_BIND_HOSTS = {WILDCARD_IPV4_BIND_HOST, "::", ""}
 FALSE_VALUES = {"0", "false", "no", "off"}
+AllowedFromOptions = Annotated[
+    list[str] | None, typer.Option("--allowed-from-address", help="Repeat a sender pattern or Display Name <pattern>.")
+]
 JsonOutput = Annotated[
     bool,
     typer.Option(
@@ -374,6 +378,7 @@ def _legacy_import_plan_data(plan: LegacyImportPlan) -> dict[str, object]:
                 "email_address": source.email_address,
                 "save_to_sent": source.save_to_sent,
                 "sent_folder_name": source.sent_folder_name,
+                "allowed_from_addresses": [entry.model_dump() for entry in source.allowed_from_addresses],
                 "tags": [_tag_data(tag) for tag in source.tags],
                 "allowed_mutations": list(source.allowed_mutations) if source.allowed_mutations is not None else None,
                 "drafts_mailbox": source.drafts_mailbox,
@@ -719,6 +724,7 @@ def _echo_legacy_import_plan(plan: LegacyImportPlan) -> None:
             f"save_to_sent={str(source.save_to_sent).lower()} sent_folder={source.sent_folder_name or 'default'}"
         )
         typer.echo(f"  allow_protocol_commands={str(source.allow_protocol_commands).lower()}")
+        typer.echo(f"  allowed_from_addresses={SENDER_ENTRIES.dump_json(source.allowed_from_addresses).decode()}")
         typer.echo(f"  tags={json.dumps([_tag_data(tag) for tag in source.tags], separators=(',', ':'))}")
         incoming = source.incoming
         typer.echo(
@@ -816,12 +822,24 @@ def config_select(mode: ConfigMode, json_output: JsonOutput = False) -> None:
     typer.echo(f"Selected {mode.value} mode. Restart all MCP server processes for the change to take effect.")
 
 
+def _cli_sender_entries(values: list[str]) -> SenderEntries:
+    entries = []
+    for value in values:
+        name, opening, address = value.rpartition("<")
+        if opening and address.endswith(">"):
+            entries.append(AllowedFromAddress(address=address[:-1], full_name=name.strip(" ")))
+        else:
+            entries.append(AllowedFromAddress(address=value))
+    return SENDER_ENTRIES.validate_python(entries)
+
+
 @account_app.command("add")
 def account_add(
     name: str,
     email_address: str = typer.Option(..., "--email"),
     full_name: str = typer.Option(..., "--full-name"),
     incoming_protocol: str = typer.Option("imap", "--incoming-protocol", help="Incoming protocol: imap or pop3."),
+    allowed_from_address: AllowedFromOptions = None,
     imap_host: str | None = typer.Option(None, "--imap-host"),
     imap_port: int = typer.Option(993, "--imap-port", min=1, max=65535),
     imap_user: str | None = typer.Option(None, "--imap-user"),
@@ -922,6 +940,7 @@ def account_add(
         validate_endpoint(incoming, role="incoming")
         if outgoing is not None:
             validate_endpoint(outgoing, role="outgoing")
+        sender_entries = _cli_sender_entries(allowed_from_address or [])
         incoming_password = _read_secret("Incoming password", from_stdin=password_stdin)
         outgoing_password = (
             _read_secret("Outgoing password", from_stdin=password_stdin) if outgoing is not None else None
@@ -930,6 +949,7 @@ def account_add(
             CreateAccountCommand(
                 expected_catalog_revision=expected_catalog_revision,
                 name=name,
+                allowed_from_addresses=sender_entries,
                 full_name=full_name,
                 email_address=email_address,
                 incoming=incoming,
@@ -1089,6 +1109,7 @@ def account_show(name: str, json_output: JsonOutput = False) -> None:
                 "outgoing": _endpoint_data(account.outgoing) if account.outgoing is not None else None,
                 "incoming_binding": account.incoming_binding,
                 "outgoing_binding": account.outgoing_binding,
+                "allowed_from_addresses": [entry.model_dump() for entry in account.allowed_from_addresses],
                 "tags": [_tag_data(tag) for tag in account.tags],
             },
         )
@@ -1101,6 +1122,7 @@ def account_show(name: str, json_output: JsonOutput = False) -> None:
     typer.echo(f"save_to_sent={str(account.save_to_sent).lower()}")
     typer.echo(f"allow_protocol_commands={str(account.allow_protocol_commands).lower()}")
     typer.echo(f"sent_folder={account.sent_folder_name or 'default'}")
+    typer.echo(f"allowed_from_addresses={SENDER_ENTRIES.dump_json(account.allowed_from_addresses).decode()}")
     typer.echo(f"tags={json.dumps([_tag_data(tag) for tag in account.tags], separators=(',', ':'))}")
     typer.echo(f"incoming_protocol={account.incoming.protocol}")
     typer.echo(f"incoming_host={account.incoming.host}")
@@ -1126,6 +1148,8 @@ def account_update(
     expected_revision: int = typer.Option(..., "--expected-revision", min=1),
     new_name: str | None = typer.Option(None, "--name"),
     full_name: str | None = typer.Option(None, "--full-name"),
+    allowed_from_address: AllowedFromOptions = None,
+    clear_allowed_from_addresses: bool = typer.Option(False, "--clear-allowed-from-addresses"),
     email_address: str | None = typer.Option(None, "--email"),
     incoming_protocol: str | None = typer.Option(None, "--incoming-protocol", help="Incoming protocol: imap or pop3."),
     imap_host: str | None = typer.Option(None, "--imap-host"),
@@ -1162,6 +1186,8 @@ def account_update(
     json_output: JsonOutput = False,
 ) -> None:
     """Update account fields and endpoints using an optimistic revision."""
+    if allowed_from_address and clear_allowed_from_addresses:
+        _fail_cli(ManagementError("Cannot set and clear allowed From addresses together"))
     if sent_folder is not None and clear_sent_folder:
         _fail_cli(ManagementError("--sent-folder and --clear-sent-folder are mutually exclusive"))
     try:
@@ -1176,6 +1202,9 @@ def account_update(
                 name=name,
                 expected_revision=expected_revision,
                 new_name=new_name,
+                allowed_from_addresses=_cli_sender_entries(allowed_from_address or [])
+                if allowed_from_address or clear_allowed_from_addresses
+                else None,
                 full_name=full_name,
                 email_address=email_address,
                 incoming=_endpoint_patch(

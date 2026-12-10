@@ -12,6 +12,7 @@ from mcp_email_server.application.management import (
 )
 from mcp_email_server.application.mutation_policy import DEFAULT_ALLOWED_MUTATIONS, MutationClass
 from mcp_email_server.config import IncomingProtocol
+from mcp_email_server.application.senders import SenderEntries
 from mcp_email_server.imap_keywords import ImapKeywordTag
 
 
@@ -83,6 +84,7 @@ class CreateAccountRequest(CatalogTargetRequest):
     outgoing: EndpointInput | None
     credentials: CredentialInput
     tags: tuple[ImapKeywordTag, ...] = ()
+    allowed_from_addresses: SenderEntries = ()
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = Field(default=None, max_length=65535)
     allow_protocol_commands: bool = False
@@ -108,6 +110,7 @@ class UpdateAccountRequest(CatalogTargetRequest):
     incoming: EndpointInput
     outgoing: EndpointInput | None
     tags: tuple[ImapKeywordTag, ...] = ()
+    allowed_from_addresses: SenderEntries | None = None
     allowed_mutations: tuple[MutationClass, ...] | None = None
     drafts_mailbox: str | None = Field(default=None, max_length=65535)
     allow_protocol_commands: bool | None = None
@@ -128,6 +131,7 @@ class UpdateAccountRequest(CatalogTargetRequest):
             update_allowed_mutations=True,
             update_drafts_mailbox=True,
             tags=self.tags,
+            allowed_from_addresses=self.allowed_from_addresses,
             allowed_mutations=self.allowed_mutations,
             drafts_mailbox=self.drafts_mailbox,
             allow_protocol_commands=self.allow_protocol_commands,

@@ -1,9 +1,5 @@
 # Transports
 
-> **Version scope:** Managed startup and the embedded React UI on this page are
-> Local Email App V2 behavior. See [Version availability](getting-started.md#version-availability)
-> before using these commands with a PyPI installation.
-
 mcp-email-server supports stdio, SSE, and Streamable HTTP transports. Use stdio
 for a local MCP client unless a network transport is specifically required.
 
@@ -52,6 +48,11 @@ list (an explicit replacement), `''` (read-only), or `inherit` (global defaults)
 Omitting it on add inherits; omitting it on update leaves the existing override
 unchanged. Neither recipient nor sender policy is replaced by these grants.
 Read-only here means explicit empty grants, not a separate boolean setting.
+
+Use repeatable `--allowed-from-address` options on `account add` or `account update` to set
+sender aliases. Each value is a `pattern` or `Display Name <pattern>`. On update, the values
+replace the list; `--clear-allowed-from-addresses` restores primary-only sending. See
+[sender addresses](configuration.md#sender-addresses) for examples and matching rules.
 
 Both account commands also accept `--drafts-mailbox 'Exact mailbox name'`.
 Omission on add uses special-use Drafts discovery; omission on update preserves

@@ -93,6 +93,7 @@ export function App({ api, bootstrapToken }: { api: ManagementApi; bootstrapToke
           catalogRevisionHint={activeRevisionHint}
           onStatusChange={setManagementStatus}
           onNavigate={setView}
+          children={() => null}
         />
         {catalogReady && catalogTarget ? (
           view === 'accounts'

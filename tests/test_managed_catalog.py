@@ -1438,6 +1438,7 @@ def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path
         # Remove the v8 and v9 additions, yielding the exact v7 catalog shape.
         connection.execute("ALTER TABLE catalog DROP COLUMN enable_pgp_decryption")
         connection.execute("ALTER TABLE endpoint DROP COLUMN protocol")
+        connection.execute("ALTER TABLE managed_account DROP COLUMN allowed_from_addresses_json")
         connection.execute("UPDATE schema_metadata SET version = 7")
 
     policy = catalog.policy()

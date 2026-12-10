@@ -47,6 +47,8 @@ from mcp_email_server.imap_keywords import ImapKeywordRegistry, ImapKeywordTag
 def _account(**changes: object) -> MutationAccountSnapshot:
     account = MutationAccountSnapshot(
         account_name="primary",
+        email_address="primary@example.test",
+        full_name="Primary",
         mode="managed",
         allowed_senders=(),
         allowed_recipients=(
@@ -421,7 +423,8 @@ async def test_send_preserves_partial_delivery_and_separate_sent_copy() -> None:
     assert result.sent_copy.status == "unknown"
     assert result.reconciliation_needed is True
     assert factory.open.call_count == 2
-    provider.save_sent_copy.assert_awaited_once_with(sent_message, ())
+    provider.save_sent_copy.assert_awaited_once()
+    assert provider.save_sent_copy.await_args.args[0] is sent_message
     projection.invalidate.assert_awaited_once_with(("Sent",))
 
 
@@ -451,7 +454,11 @@ async def test_send_reports_pop3_sent_copy_as_skipped_without_projection_invalid
     assert result.sent_copy == SentCopyMutationOutcome("skipped", detail="pop3-no-sent-copy")
     assert result.reconciliation_needed is False
     assert factory.open.call_count == 2
-    provider.save_sent_copy.assert_awaited_once_with(sent_message, ())
+    provider.save_sent_copy.assert_awaited_once()
+    save_args = provider.save_sent_copy.await_args.args
+    assert save_args[0] is sent_message
+    assert isinstance(save_args[1], SendCommand)
+    assert save_args[2].account_name == "primary"
     projection.invalidate.assert_not_awaited()
 
 
@@ -1489,7 +1496,7 @@ async def test_forward_sends_bcc_only_to_the_sent_copy() -> None:
     await services.forward.execute(_forward_command(bcc=("secret@example.test",)))
 
     provider.save_sent_copy.assert_awaited_once()
-    assert provider.save_sent_copy.await_args.args[1] == ("secret@example.test",)
+    assert provider.save_sent_copy.await_args.args[1].bcc == ("secret@example.test",)
 
 
 @pytest.mark.asyncio

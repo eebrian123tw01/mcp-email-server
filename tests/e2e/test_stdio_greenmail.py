@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email import policy
 from email.message import EmailMessage, Message
+from email.mime.text import MIMEText
 from email.parser import BytesParser
 from email.utils import getaddresses, make_msgid
 from pathlib import Path
@@ -829,14 +830,22 @@ async def test_managed_stdio_missing_database_fails_closed_without_legacy_fallba
 async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Path) -> None:
     _wait_until_ready()
     _ensure_empty_mailboxes(ALICE, ["INBOX", "Drafts"])
-    html = "<p>Keep <strong>this formatting</strong>.</p>"
+    first_html = "<p>Keep <strong>this formatting</strong>.</p>"
+    second_html = "<p>Keep the <em>rest of the message</em>, too.</p>"
+    html = first_html + second_html
     message = EmailMessage()
     message["From"] = BOB[0]
     message["To"] = ALICE[0]
     message["Subject"] = "HTML draft source"
     message["Message-ID"] = "<html-draft-source@example.test>"
     message.set_content("Plain alternative")
-    message.add_alternative(html, subtype="html")
+    message.add_alternative("<p>Non-selected HTML alternative</p>", subtype="html")
+    mixed = EmailMessage()
+    mixed.make_mixed()
+    mixed.attach(MIMEText(first_html, "html"))
+    mixed.add_attachment(b"%PDF-1.4\nTEST\n%%EOF", "application", "pdf", disposition="inline", filename="inline.pdf")
+    mixed.attach(MIMEText(second_html, "html"))
+    message.attach(mixed)
     with _imap_session(ALICE) as client:
         status, _ = client.append("INBOX", None, None, message.as_bytes(policy=policy.SMTP))
         assert status == "OK"
@@ -860,7 +869,8 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
             assert "html_body" not in default
             [item] = (await _call_tool(session, "get_emails_content", {**query, "include_html": True}))["emails"]
             assert item["body"].splitlines() == ["Plain alternative"]
-            assert item["html_body"].splitlines() == [html]
+            assert item["attachments"] == ["inline.pdf"]
+            assert item["html_body"] == html
             await _call_tool(
                 session,
                 "save_to_mailbox",
@@ -870,7 +880,7 @@ async def test_read_html_and_save_formatted_reply_draft_over_stdio(tmp_path: Pat
                     "subject": "Re: HTML draft source",
                     "in_reply_to": item["message_id"],
                     "references": item["message_id"],
-                    "body": "<p>Reply</p><blockquote>" + item["html_body"].rstrip("\r\n") + "</blockquote>",
+                    "body": "<p>Reply</p><blockquote>" + item["html_body"] + "</blockquote>",
                     "html": True,
                 },
             )
@@ -2286,3 +2296,47 @@ async def test_pgp_read_and_ciphertext_forward_over_stdio(tmp_path: Path, mode, 
                     assert sentinel.encode() not in db.read_bytes()
             log.seek(0)
             assert sentinel not in log.read()
+
+
+@pytest.mark.asyncio
+async def test_sender_aliases_over_stdio_against_greenmail(tmp_path: Path) -> None:
+    _wait_until_ready()
+    _ensure_empty_mailboxes(ALICE, ["INBOX", "Sent", "Drafts"])
+    _ensure_empty_mailboxes(BOB, ["INBOX"])
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(
+        CONFIG_TEMPLATE.replace(
+            'account_name = "alice"',
+            'account_name = "alice"\ndrafts_mailbox = "Drafts"\nallowed_from_addresses = [{ address="support@alias.example", full_name="Acme Support" }]',
+        )
+    )
+    config_path.chmod(0o600)
+    server_env = {key: value for key, value in os.environ.items() if not key.startswith("MCP_EMAIL_SERVER_")}
+    server_env.update({"MCP_EMAIL_SERVER_CONFIG_PATH": str(config_path), "MCP_EMAIL_SERVER_LOG_LEVEL": "WARNING"})
+    server = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("mcp-email-server")),
+        args=["stdio"],
+        env=server_env,
+        cwd=Path.cwd(),
+    )
+    async with stdio_client(server) as (read_stream, write_stream):
+        async with ClientSession(read_stream, write_stream, read_timeout_seconds=timedelta(seconds=15)) as session:
+            await session.initialize()
+            arguments = {
+                "account_name": "alice",
+                "from_address": "support@alias.example",
+                "body": "Synthetic sender policy test",
+                "recipients": [BOB[0]],
+            }
+            for tool, target, mailbox in [("send_email", BOB, "INBOX"), ("save_draft", ALICE, "Drafts")]:
+                subject = f"alias-{uuid.uuid4().hex}"
+                await _call_tool(session, tool, {**arguments, "subject": subject})
+                message = _wait_for_message(target, mailbox, subject).message
+                assert getaddresses(message.get_all("From", [])) == [("Acme Support", "support@alias.example")]
+                assert str(message["Message-ID"]).endswith("@alias.example>")
+            subject = f"denied-{uuid.uuid4().hex}"
+            rejected = await session.call_tool(
+                "send_email", arguments={**arguments, "subject": subject, "from_address": "other@alias.example"}
+            )
+            assert rejected.isError and "allowed_from_addresses" in _text_content(rejected)
+            assert _find_message(BOB, "INBOX", subject) is None

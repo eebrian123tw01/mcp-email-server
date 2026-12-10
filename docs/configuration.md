@@ -809,6 +809,33 @@ Set `save_to_sent = false` to disable the IMAP append after sending. The
 environment equivalents are `MCP_EMAIL_SERVER_SAVE_TO_SENT` and
 `MCP_EMAIL_SERVER_SENT_FOLDER_NAME`.
 
+## Sender addresses
+
+Each account sends from its primary `email_address` by default. To allow aliases, open
+**Account details → Sender addresses** in the local UI, or pass one or more
+`--allowed-from-address` options to `account add` or `account update`:
+
+```sh
+mcp-email-server account update work --expected-revision 3 \
+  --allowed-from-address 'Acme Support <support@acme.example>' \
+  --allowed-from-address '*@mydomain.example'
+```
+
+An update replaces the list; `--clear-allowed-from-addresses` restores primary-only sending.
+In a legacy `[[emails]]` table:
+
+```toml
+allowed_from_addresses = [
+  "*@mydomain.example",
+  { address = "support@acme.example", full_name = "Acme Support" },
+  { address = "notifications@acme.example", full_name = "" },
+]
+```
+
+Omitting `full_name` inherits the account name; an explicitly empty string sends a bare address.
+Matching is case-insensitive over the entire address. This per-account list is independent of the
+global inbound `allowed_senders` filter.
+
 ## Outgoing message headers
 
 Every outgoing MIME message carries a single top-level `MIME-Version: 1.0`

@@ -92,6 +92,7 @@ const displayNameFromEmail = (emailAddress: string): string => {
 }
 
 const blankAccount = (): AccountInput => ({
+  allowed_from_addresses: [],
   allowed_mutations: null,
   drafts_mailbox: null,
   allow_protocol_commands: false,
@@ -106,6 +107,7 @@ const blankAccount = (): AccountInput => ({
 })
 
 const editableAccount = (current: AccountDetails): AccountInput => ({
+  allowed_from_addresses: current.allowed_from_addresses ?? [],
   allowed_mutations: current.allowed_mutations ?? null,
   drafts_mailbox: current.drafts_mailbox ?? null,
   allow_protocol_commands: current.allow_protocol_commands ?? false,
@@ -372,7 +374,7 @@ function AccountEditor({
           <label className="field-checkbox"><input type="checkbox" checked={input.allow_protocol_commands ?? false} onChange={(event) => update('allow_protocol_commands', event.target.checked)} /> Allow advanced protocol commands</label>
           <p className="hint">Allows raw mailbox deletion, expunge and arbitrary flags or keywords, without focused-tool safeguards. IMAP requires organize/delete/append grants, unrestricted senders and attachment-content access. SMTP requires send permission and an explicit * recipient policy. Disabled by default; never inherited.</p>
           <MutationGrants id="account-grants" value={input.allowed_mutations ?? globalGrants} disabled={input.allowed_mutations == null} onChange={(grants) => update('allowed_mutations', grants)} />
-          <p className="hint">Effective permissions: {grantSummary(input.allowed_mutations ?? globalGrants)}.</p>
+          <p className="hint">Effective permissions: {grantSummary(input.allowed_mutations ?? globalGrants)}{(input.allowed_mutations ?? globalGrants).length === 0 ? ' (no mutations)' : ''}.</p>
           <div className="field"><label htmlFor="drafts-mailbox">Drafts mailbox (optional)</label><input id="drafts-mailbox" value={input.drafts_mailbox ?? ''} onChange={(event) => update('drafts_mailbox', event.target.value || null)} maxLength={1000} /><small>Mailbox used by save_draft. Leave empty to discover a unique provider Drafts special-use mailbox; this does not grant draft permission.</small></div>
         </div>
       </details>

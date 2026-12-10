@@ -1,9 +1,5 @@
 # MCP Tools
 
-> **Version scope:** The mail-only catalog on this page is Local Email App V2
-> behavior. See [Version availability](getting-started.md#version-availability)
-> before using this contract with a PyPI installation.
-
 mcp-email-server exposes bounded account discovery, message, mailbox, and
 composition operations as MCP tools. Tool schemas are generated from the running server, so the MCP client
 can inspect each parameter and response type directly.
@@ -344,16 +340,25 @@ unbounded projection.
 ### `get_emails_content`
 
 Fetches the plain-text `body` of one or more messages by `email_id`. Pass
-`include_html=true` to also receive `html_body`: the complete decoded markup
-from the first eligible, nonblank `text/html` MIME part. Attachment subtrees,
-encapsulated messages, and non-root parts of `multipart/related` are excluded.
-`body_offset` and `max_body_length` only affect the plain-text `body`.
+`include_html=true` to also receive `html_body`, the selected decoded HTML
+representation. For example, Apple Mail can split the HTML around an inline
+attachment; both HTML parts are returned in MIME order. They are joined with no
+separator or normalization, so the result can contain fragments or multiple
+HTML documents. A single part is returned unchanged. `body_offset` and
+`max_body_length` affect only `body`; `body` and `links` keep their usual behavior.
 
-If HTML is absent, the selected part cannot be represented within 1 MiB of
-UTF-8, or an OpenPGP/MIME status is reported, `html_body` is omitted. The
-message is still returned with its usual `body`; use that for a plain-text
-reply. Returned HTML counts alongside plain text toward the 50 MiB batch body
-budget and the serialized response limit.
+For `multipart/alternative`, the last alternative with eligible, nonblank HTML
+wins. A `multipart/related` part contributes only its root (the `start` match,
+or the first child if `start` is absent); a `multipart/signed` part contributes
+only its first child. Attachments, encapsulated messages, and encrypted MIME
+subtrees are excluded.
+
+If there is no eligible HTML, the selected markup cannot be encoded as UTF-8,
+its total UTF-8 size exceeds 1 MiB, or an OpenPGP/MIME status is reported,
+`html_body` is omitted. The server does not truncate the selected markup or fall
+back to another alternative after selection. The message keeps its usual `body`.
+Returned HTML counts alongside plain text toward the 50 MiB batch body budget
+and the serialized response limit.
 
 For a formatted reply draft in Thunderbird, compose the reply and its quoted
 content from `html_body`, then call `save_to_mailbox(html=true)` with the reply
@@ -412,7 +417,7 @@ See [calendar event security](security.md#calendar-event-observations).
 | `body_offset`     | `0`      | Character offset at which plain-text body output starts.                                                                                 |
 | `max_body_length` | `20000`  | Maximum plain-text body characters returned per message, from 1 to 100000.                                                               |
 | `include_headers` | `null`   | Select top-level header names; `null` or omission selects `Authentication-Results`, `Received`, and `Reply-To`, while `[]` selects none. |
-| `include_html`    | `false`  | Include the complete decoded HTML body when available.                                                                                   |
+| `include_html`    | `false`  | Include the selected decoded HTML, joined in MIME order without normalization, when available.                                           |
 
 If a body extends beyond the requested window, the returned body ends with
 `...[TRUNCATED]`. Fetch the next chunk by increasing `body_offset` by
@@ -512,6 +517,13 @@ a configured tag. An omitted `writable` value is reported as `false`.
 
 ## Composing messages
 
+`send_email`, `forward_email`, `save_draft`, and `save_to_mailbox` accept `from_address`,
+a single bare address such as `support@example.com`. Check `allowed_from_addresses` in
+`list_available_accounts` or `email://{account_name}`. On a reply, prefer the matching original
+recipient if permitted. Omit the argument to use the account’s primary identity. The server
+selects the display name and uses the same address for `From`, SMTP `MAIL FROM`, and the
+Message-ID domain. Provider-side send-as permissions still apply.
+
 ### `send_email`
 
 Sends a message through the selected account's SMTP server. It supports:
@@ -551,8 +563,9 @@ unavailable, every target fails with `smtp-utf8-unsupported` before `MAIL FROM`,
 `RCPT TO`, or message data is sent. RFC 6531 also requires SMTPUTF8 messages to
 use `BODY=8BITMIME`; if the provider advertises SMTPUTF8 without 8BITMIME, every
 target instead fails with `smtp-8bitmime-required` before `MAIL FROM`. A
-non-ASCII display name with an ASCII addr-spec is encoded as an ordinary RFC
-5322 display name and does not by itself require SMTPUTF8.
+non-ASCII display name with an ASCII addr-spec is encoded separately from the
+mailbox address and does not by itself require SMTPUTF8. This also applies to
+IMAP Sent copies, including their locally stored Bcc header.
 
 The server also classifies the final serialized message body before `MAIL FROM`.
 Outside the SMTPUTF8 case above, a 7-bit-clean body uses ordinary SMTP `DATA`;
@@ -616,6 +629,9 @@ message is saved with `\Draft` and `\Seen`. The response includes the RFC
 message ID. It includes an assigned IMAP `email_id` only when the server returns
 RFC 4315 `APPENDUID`; otherwise the value is `unknown`, and the target mailbox
 must be searched before a later operation can address the saved message.
+
+Drafts and other saved messages keep ASCII mailbox addresses separate from
+encoded non-ASCII display names.
 
 The same recipient allowlist used by `send_email` applies to this tool. The
 complete MIME payload is serialized with CRLF line endings before IMAP APPEND for
