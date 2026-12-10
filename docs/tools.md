@@ -573,13 +573,16 @@ parts to downgrade them. Both transport failures occur before `MAIL FROM`,
 
 Saving the Sent copy is a second IMAP effect and is reported in its own
 `sent-copy` section; a failed or unknown copy never changes an accepted delivery
-into a failure. A successful-message-only Sent copy is permitted by `send`
-without a separate `append` grant, but the effective `send` grant and other policy
-are checked again before copying. Do not retry the whole send to repair a Sent copy. Sent-copy
-APPEND payloads use CRLF line endings for compatibility with strict IMAP
-providers. An internationalized Sent copy additionally requires RFC 6855
-`ENABLE` plus `UTF8=ACCEPT` or `UTF8=ONLY`; unsupported negotiation is reported
-as `utf8-append-unsupported` without changing the successful SMTP outcome.
+into a failure. For POP3 incoming accounts, no POP3-compatible Sent-copy
+mechanism is available, so the server skips the unsupported IMAP append and
+reports `sent-copy: skipped (pop3-no-sent-copy)`. A successful-message-only Sent
+copy is permitted by `send` without a separate `append` grant, but the effective
+`send` grant and other policy are checked again before copying. Do not retry the
+whole send to repair a Sent copy. Sent-copy APPEND payloads use CRLF line
+endings for compatibility with strict IMAP providers. An internationalized Sent
+copy additionally requires RFC 6855 `ENABLE` plus `UTF8=ACCEPT` or `UTF8=ONLY`;
+unsupported negotiation is reported as `utf8-append-unsupported` without
+changing the successful SMTP outcome.
 
 ### `save_draft`
 

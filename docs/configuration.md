@@ -783,7 +783,10 @@ See [IMAP-only accounts](guides.md#imap-only-accounts) for examples.
 ## Saving sent email
 
 After SMTP delivery, `save_to_sent = true` asks the server to append the sent
-message to an IMAP Sent folder. This is enabled by default.
+message to an IMAP Sent folder. This is enabled by default. For POP3 incoming
+accounts, POP3 has no folders and the server does not attempt an unsupported
+IMAP append; the send result reports `sent-copy: skipped (pop3-no-sent-copy)`.
+Use an IMAP incoming endpoint if the server must maintain a Sent copy.
 
 The server attempts to detect common folders, including:
 

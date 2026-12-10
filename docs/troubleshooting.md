@@ -537,8 +537,11 @@ free-form rejection explanation is required.
 
 SMTP delivery and the IMAP append are separate operations. A tagged result can
 therefore show accepted recipients together with `sent-copy: failed` or
-`sent-copy: unknown`. Do not resend the message to repair the copy. List the
-provider's folders with `list_mailboxes`, then configure the exact folder:
+`sent-copy: unknown`. For POP3 incoming accounts, the server cannot provide a
+folder-backed Sent copy and reports `sent-copy: skipped (pop3-no-sent-copy)`
+instead; this is an expected limitation, not a delivery failure. Do not resend
+the message to repair the copy. List the provider's folders with `list_mailboxes`,
+then configure the exact folder:
 
 ```toml
 [[emails]]

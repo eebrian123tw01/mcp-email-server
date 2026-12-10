@@ -426,6 +426,36 @@ async def test_send_preserves_partial_delivery_and_separate_sent_copy() -> None:
 
 
 @pytest.mark.asyncio
+async def test_send_reports_pop3_sent_copy_as_skipped_without_projection_invalidation() -> None:
+    provider = MagicMock()
+    sent_message = object()
+    provider.send = AsyncMock(
+        return_value=DeliveryMutationOutcome(
+            (TargetMutationOutcome("recipient@example.test", "succeeded"),),
+            sent_message,
+        )
+    )
+    provider.save_sent_copy = AsyncMock(return_value=SentCopyMutationOutcome("skipped", detail="pop3-no-sent-copy"))
+    services, _, factory, projection = _services(provider=provider)
+
+    result = await services.send.execute(
+        SendCommand(
+            account_name="primary",
+            recipients=("recipient@example.test",),
+            subject="Subject",
+            body="body",
+        )
+    )
+
+    assert result.delivery[0].status == "succeeded"
+    assert result.sent_copy == SentCopyMutationOutcome("skipped", detail="pop3-no-sent-copy")
+    assert result.reconciliation_needed is False
+    assert factory.open.call_count == 2
+    provider.save_sent_copy.assert_awaited_once_with(sent_message, ())
+    projection.invalidate.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_production_send_path_hides_bcc_from_smtp_and_adds_it_only_to_fresh_sent_copy(
     email_settings,
 ) -> None:

@@ -346,6 +346,8 @@ class ClassicMutationProvider:
     ) -> SentCopyMutationOutcome:
         if not self._handler.save_to_sent:
             return SentCopyMutationOutcome("skipped")
+        if self._handler.incoming_client.email_server.protocol == "pop3":
+            return SentCopyMutationOutcome("skipped", detail="pop3-no-sent-copy")
         if not isinstance(sent_message, (MIMEText, MIMEMultipart)):
             raise MutationProviderError("provider_failure: sent message evidence is invalid")
         if self._fresh_authority is not None:

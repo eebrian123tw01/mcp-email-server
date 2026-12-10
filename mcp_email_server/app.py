@@ -172,6 +172,7 @@ _PUBLIC_SEND_DETAILS = frozenset({
 })
 _PUBLIC_APPEND_DETAILS = frozenset({
     "append-unknown",
+    "pop3-no-sent-copy",
     "provider-timeout",
     "utf8-append-unsupported",
 })
@@ -218,6 +219,7 @@ def _send_outcome_is_clean(outcome: SendMutationOutcome) -> bool:
     return (
         all(item.status == "succeeded" for item in outcome.delivery)
         and outcome.sent_copy.status in ("succeeded", "skipped")
+        and outcome.sent_copy.detail != "pop3-no-sent-copy"
         and not outcome.reconciliation_needed
     )
 

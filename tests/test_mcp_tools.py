@@ -1195,6 +1195,20 @@ async def test_send_tool_reports_safe_internationalized_sent_copy_failure() -> N
 
 
 @pytest.mark.asyncio
+async def test_send_tool_reports_pop3_sent_copy_limitation() -> None:
+    command_handler = AsyncMock(
+        return_value=SendMutationOutcome(
+            (TargetMutationOutcome("recipient@example.test", "succeeded"),),
+            SentCopyMutationOutcome("skipped", detail="pop3-no-sent-copy"),
+        )
+    )
+    with patch("mcp_email_server.app.send_email_command", command_handler):
+        result = await send_email("test", ["recipient@example.test"], "Subject", "body")
+
+    assert result == "Email delivery [succeeded: recipient@example.test; sent-copy: skipped (pop3-no-sent-copy)]"
+
+
+@pytest.mark.asyncio
 async def test_send_tool_names_the_delivered_message_id() -> None:
     """A caller that journals the send can only cite an identifier the tool actually reports."""
     command_handler = AsyncMock(

@@ -192,6 +192,23 @@ async def test_mutation_adapter_skips_disabled_sent_copy() -> None:
 
 
 @pytest.mark.asyncio
+async def test_mutation_adapter_skips_pop3_sent_copy_without_imap_append(
+    email_settings: EmailSettings,
+) -> None:
+    handler = MagicMock()
+    handler.save_to_sent = True
+    handler.email_settings = email_settings
+    handler.incoming_client.append_to_sent_with_outcome = AsyncMock()
+    handler.incoming_client.email_server.protocol = "pop3"
+    message = MIMEText("body")
+
+    result = await ClassicMutationProvider(handler).save_sent_copy(message, ())
+
+    assert result == SentCopyMutationOutcome("skipped", detail="pop3-no-sent-copy")
+    handler.incoming_client.append_to_sent_with_outcome.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_mutation_adapter_rejects_invalid_sent_message_evidence() -> None:
     handler = MagicMock()
     handler.save_to_sent = True
