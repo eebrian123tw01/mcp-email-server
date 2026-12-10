@@ -326,10 +326,13 @@ also has a refresh timeout. A refresh that fails before any row is available
 logs the exception class and value-free traceback locations, then uses the
 bounded live search. Provider fallback accepts at most 10,000 unique canonical
 single UIDs; ranges, sets, zero, duplicates, and values outside the IMAP UID
-range are rejected before any UID FETCH. Metadata header requests use IMAP
-partial fetches, with a limit of 64 KiB per
-message. A filtered metadata query still applies the header budget once to that
-query. A projection refresh applies it once per UID batch. Each wire FETCH is also
+range are rejected before any UID FETCH. IMAP metadata header requests use
+partial fetches, with a limit of 64 KiB per message. POP3 metadata requests
+bypass IMAP mailbox-state qualification and use bounded `TOP` header retrieval
+in the requested page-size batch; they never issue `RETR`, `DELE`, or other
+mailbox mutations. A filtered metadata query still applies the header budget
+once to that query. A projection refresh applies it once per UID batch. Each
+wire FETCH is also
 sized below that aggregate ceiling. Missing, duplicate, or mismatched sender or
 INTERNALDATE evidence is a bounded error because the server cannot otherwise
 prove the exact total or ordering. Transport and protocol failures are mapped to

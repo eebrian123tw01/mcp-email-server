@@ -198,6 +198,9 @@ class MetadataAccountSnapshot:
     mode: RuntimeMode
     allowed_senders: tuple[str, ...]
     tag_registry: ImapKeywordRegistry = field(default_factory=ImapKeywordRegistry)
+    # The incoming protocol selects provider qualification. POP3 has no IMAP
+    # mailbox-state operation and must use the direct bounded metadata path.
+    incoming_protocol: Literal["imap", "pop3"] = "imap"
     # Host is recorded for diagnostics. Header search does not route on it.
     imap_host: str = ""
     # None inherits MCP_EMAIL_SERVER_IMAP_SEARCH_MODE (default ``server``).
@@ -901,6 +904,13 @@ class MetadataQueryService:
                 query,
                 provider_keywords=account.tag_registry.resolve(query.semantic_tags),
             )
+        if account.incoming_protocol == "pop3":
+            # POP3 has no IMAP mailbox-state qualification operation. Route
+            # directly to the bounded ClassicEmailHandler metadata provider;
+            # it uses TOP headers only and never retrieves bodies or mutates
+            # the mailbox.
+            response, current_account = await self._provider_fallback(query, account.mode)
+            return self._decorate(query, response, current_account.tag_registry)
         header_search = _configured_header_search(account)
         if header_search == "local" and _local_header_search_rejected(query):
             raise ValueError(_LOCAL_HEADER_SEARCH_UNSUPPORTED)

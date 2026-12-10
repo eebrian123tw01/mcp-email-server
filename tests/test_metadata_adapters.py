@@ -322,6 +322,35 @@ async def test_local_backend_revalidates_mode_and_binds_projection_to_concrete_a
 
 
 @pytest.mark.asyncio
+async def test_local_backend_marks_pop3_snapshot_for_direct_metadata_routing() -> None:
+    account = _account().model_copy(
+        update={
+            "incoming": EmailServer(
+                user_name="user@example.test",
+                password=SecretStr("secret"),
+                host="pop.example.test",
+                port=110,
+                protocol="pop3",
+                use_ssl=False,
+                start_ssl=True,
+            )
+        }
+    )
+    settings = MagicMock()
+    settings.allowed_senders = []
+    backend = LocalMetadataBackend()
+
+    with patch(
+        "mcp_email_server.adapters.metadata.resolve_local_account",
+        return_value=SimpleNamespace(mode="managed", settings=settings, account=account),
+    ):
+        snapshot = backend.resolve("work", expected_mode="managed")
+
+    assert snapshot.incoming_protocol == "pop3"
+    assert snapshot.imap_host == "pop.example.test"
+
+
+@pytest.mark.asyncio
 async def test_sqlite_resume_reads_preserve_epoch_and_coverage(tmp_path: Path) -> None:
     from mcp_email_server.metadata_index import MetadataIndex
 

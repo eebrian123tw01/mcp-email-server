@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -57,12 +58,14 @@ def _fallback_response(subject: str | None = None) -> EmailMetadataPageResponse:
 def _service(
     mode: str = "legacy",
     tag_registry: ImapKeywordRegistry | None = None,
+    incoming_protocol: Literal["imap", "pop3"] = "imap",
 ) -> tuple[MetadataQueryService, MagicMock, MagicMock, MagicMock, MagicMock, MagicMock]:
     account = MetadataAccountSnapshot(
         account_name="work",
         mode="managed" if mode == "managed" else "legacy",
         allowed_senders=("allowed@example.test",),
         tag_registry=tag_registry or ImapKeywordRegistry(),
+        incoming_protocol=incoming_protocol,
     )
     accounts = MagicMock()
     accounts.resolve.return_value = account
@@ -207,6 +210,33 @@ async def test_complete_index_refreshes_current_keywords_and_semantic_tags_for_r
     assert response.emails[0].provider_keywords == ["$label4", "unknown"]
     assert response.emails[0].semantic_tags == ["todo"]
     provider.flags_for.assert_awaited_once_with("INBOX", ("1",))
+
+
+@pytest.mark.asyncio
+async def test_pop3_metadata_bypasses_imap_state_and_uses_direct_provider() -> None:
+    service, _accounts, providers, projections, provider, _projection = _service(
+        "managed",
+        incoming_protocol="pop3",
+    )
+    provider.list_metadata.return_value = EmailMetadataPageResponse(
+        page=1,
+        page_size=1,
+        before=None,
+        since=None,
+        subject=None,
+        emails=[EmailMetadata.from_email(_email(1))],
+        total=1,
+    )
+
+    response = await service.execute(ListEmailMetadataQuery(account_name="work", page=1, page_size=1))
+
+    assert response.total == 1
+    assert len(response.emails) == 1
+    providers.open.assert_called_once_with("work", expected_mode="managed")
+    provider.list_metadata.assert_awaited_once()
+    provider.mailbox_state.assert_not_awaited()
+    provider.mailbox_snapshot.assert_not_awaited()
+    projections.open.assert_not_awaited()
 
 
 @pytest.mark.asyncio
