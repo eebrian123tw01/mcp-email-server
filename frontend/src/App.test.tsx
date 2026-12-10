@@ -55,3 +55,16 @@ test('shows bounded recovery guidance when bootstrap is stale', async () => {
   expect(await screen.findByRole('heading', { name: 'Open a fresh settings link' })).toBeInTheDocument()
   expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument()
 })
+
+test('uses a saved Traditional Chinese preference without changing account configuration', async () => {
+  window.localStorage.setItem('mcp-email-server-management-language', 'zh-TW')
+  const api = createMockApi()
+  render(<App api={api} bootstrapToken={null} />)
+
+  const navigation = await screen.findByRole('navigation', { name: '設定區段' })
+  expect(within(navigation).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    '電子郵件帳戶', '設定與說明',
+  ])
+  expect(api.session).toHaveBeenCalledOnce()
+  expect(api.status).toHaveBeenCalledOnce()
+})

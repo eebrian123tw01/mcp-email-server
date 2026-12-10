@@ -128,7 +128,11 @@ On first use:
 The UI has only two primary destinations: **Email accounts** for ordinary setup
 and per-account semantic tags, and **Settings & help** for importing earlier
 settings, sending/attachment safety, and bounded troubleshooting checks. The
-attachment settings distinguish saving files on the server from returning bytes
+management UI includes a **Language** menu with English and Traditional Chinese.
+On first visit it follows the browser's preferred language (Traditional Chinese
+for `zh-TW`, `zh-Hant`, `zh-HK`, and related Traditional Chinese tags; English
+otherwise). A selection made in the menu is stored only in this browser's local
+preferences and does not change managed account settings. The attachment settings distinguish saving files on the server from returning bytes
 through MCP for clients such as ChatGPT apps. Ordinary labels and errors use task language;
 storage and concurrency terms are kept out of the primary workflow. Account creation
 becomes available after the account list and inherited permissions finish loading.

@@ -97,6 +97,12 @@ Password fields live only in the active account editor or that account's
 an optional SMTP section is disabled, when the selected account or credential
 role changes, and when the component unmounts. Secrets
 never enter URLs, browser storage, responses, logs, or conflict summaries.
+The UI's visible language can be changed from its **Language** menu. On first
+visit it uses the browser's locale, selecting Traditional Chinese for
+Traditional Chinese tags and English otherwise. An explicit choice is stored
+only as a non-sensitive browser presentation preference; it is not sent to the
+server, does not affect the session, and never changes managed account or
+credential state.
 
 Web/application errors expose only bounded categories and fixed safe messages,
 never exception text. Management access logs contain only a fixed operation id,
