@@ -1446,4 +1446,48 @@ def test_v7_managed_migration_starts_pgp_disabled_and_preserves_catalog(tmp_path
     assert policy.revision == revision
     assert catalog.load_account("alice").incoming.password.get_secret_value() == "migration-fixture"
     with closing(sqlite3.connect(catalog.path)) as connection:
-        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (9,)
+        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (managed_module.SCHEMA_VERSION,)
+
+
+def test_fresh_catalog_uses_current_schema_version(tmp_path: Path) -> None:
+    catalog = _catalog(tmp_path)
+    with closing(sqlite3.connect(catalog.path)) as connection:
+        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (managed_module.SCHEMA_VERSION,)
+
+
+@pytest.mark.parametrize("legacy_shape", ["pop3", "allowed_senders", "combined"])
+def test_v9_catalog_variants_migrate_without_losing_account_data(tmp_path: Path, legacy_shape: str) -> None:
+    catalog = _catalog(tmp_path)
+    _add_account(catalog)
+    revision = catalog.catalog_revision()
+    with closing(sqlite3.connect(catalog.path)) as connection, connection:
+        connection.execute(
+            "UPDATE managed_account SET allowed_from_addresses_json = ? WHERE name = 'alice'",
+            ('["sender@example.test"]',),
+        )
+        if legacy_shape == "pop3":
+            connection.execute(
+                "UPDATE endpoint SET protocol = 'pop3' WHERE account_id = (SELECT id FROM managed_account)"
+            )
+            connection.execute("ALTER TABLE managed_account DROP COLUMN allowed_from_addresses_json")
+        elif legacy_shape == "allowed_senders":
+            connection.execute("ALTER TABLE endpoint DROP COLUMN protocol")
+        connection.execute("UPDATE schema_metadata SET version = 9")
+
+    details = catalog.show_account("alice")
+    assert details.email_address == "alice@example.test"
+    assert details.incoming.protocol == ("pop3" if legacy_shape == "pop3" else "imap")
+    if legacy_shape == "pop3":
+        assert details.allowed_from_addresses == ()
+    else:
+        assert details.allowed_from_addresses[0].address == "sender@example.test"
+    assert catalog.catalog_revision() == revision
+
+    with closing(sqlite3.connect(catalog.path)) as connection:
+        assert connection.execute("SELECT version FROM schema_metadata").fetchone() == (managed_module.SCHEMA_VERSION,)
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(endpoint)")}
+        columns.update(row[1] for row in connection.execute("PRAGMA table_info(managed_account)"))
+        assert {"protocol", "allowed_from_addresses_json"}.issubset(columns)
+
+    # A second open is a no-op and retains the migrated values.
+    assert catalog.show_account("alice").allowed_from_addresses == details.allowed_from_addresses

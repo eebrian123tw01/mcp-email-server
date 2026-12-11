@@ -51,7 +51,7 @@ from mcp_email_server.windows_security import (
     windows_security_supported,
 )
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 SQLITE_BUSY_TIMEOUT_MS = 5_000
 WAL_RETRY_BUSY_TIMEOUT_MS = 100
 MANAGED_KEYRING_SERVICE = "mcp-email-server-managed"
@@ -721,8 +721,28 @@ ALTER TABLE endpoint
 ALTER TABLE managed_account
     ADD COLUMN allowed_from_addresses_json TEXT NOT NULL DEFAULT '[]';
 """
+_SCHEMA_V9_PROTOCOL_ADDITION = """
+ALTER TABLE endpoint
+    ADD COLUMN protocol TEXT NOT NULL DEFAULT 'imap'
+        CHECK (protocol IN ('imap', 'pop3'));
+"""
+_SCHEMA_V9_ALLOWED_SENDERS_ADDITION = """
+ALTER TABLE managed_account
+    ADD COLUMN allowed_from_addresses_json TEXT NOT NULL DEFAULT '[]';
+"""
 _SCHEMA = _SCHEMA_V8 + _SCHEMA_V9_ADDITIONS
-_MIGRATION_SCHEMAS = {3: _SCHEMA_V3, 4: _SCHEMA_V4, 5: _SCHEMA_V5, 6: _SCHEMA_V6, 7: _SCHEMA_V7, 8: _SCHEMA_V8}
+_SCHEMA_V9_POP3 = _SCHEMA_V8 + _SCHEMA_V9_PROTOCOL_ADDITION
+_SCHEMA_V9_ALLOWED_SENDERS = _SCHEMA_V8 + _SCHEMA_V9_ALLOWED_SENDERS_ADDITION
+_SCHEMA_V9_COMBINED = _SCHEMA
+_MIGRATION_SCHEMAS = {
+    3: _SCHEMA_V3,
+    4: _SCHEMA_V4,
+    5: _SCHEMA_V5,
+    6: _SCHEMA_V6,
+    7: _SCHEMA_V7,
+    8: _SCHEMA_V8,
+    9: _SCHEMA_V9_POP3,
+}
 _OPERATIONAL_SCHEMA = _OPERATIONAL_SCHEMA_V6 + _SCHEMA_V7_ADDITIONS
 _OPERATIONAL_DATABASE_SCHEMA_V6 = (
     """
@@ -791,6 +811,18 @@ def _migration_schema(version: int) -> str:
     if schema is None:
         raise ManagedCatalogError("Managed catalog schema version is unsupported")
     return schema
+
+
+def _validate_migration_schema(connection: sqlite3.Connection, version: int) -> None:
+    if version != 9:
+        _validate_managed_schema(connection, _migration_schema(version))
+        return
+    if any(
+        _schema_objects(connection) == _expected_schema_objects(schema)
+        for schema in (_SCHEMA_V9_POP3, _SCHEMA_V9_ALLOWED_SENDERS, _SCHEMA_V9_COMBINED)
+    ):
+        return
+    raise ManagedCatalogError("Managed catalog schema is missing or incompatible")
 
 
 def _require_migration_update(cursor: sqlite3.Cursor) -> None:
@@ -896,9 +928,20 @@ class ManagedCatalog:
             version = _read_schema_version(connection)
         except sqlite3.Error as exc:
             raise ManagedCatalogError("Managed catalog is corrupt or schema is missing or incompatible") from exc
-        schema = _SCHEMA if version == SCHEMA_VERSION else _migration_schema(version)
-        _validate_managed_schema(connection, schema)
+        if version == SCHEMA_VERSION:
+            _validate_managed_schema(connection, _SCHEMA)
+        else:
+            _validate_migration_schema(connection, version)
         return version
+
+    @staticmethod
+    def _migrate_v9_columns(connection: sqlite3.Connection) -> None:
+        endpoint_columns = {row[1] for row in connection.execute("PRAGMA table_info(endpoint)")}
+        account_columns = {row[1] for row in connection.execute("PRAGMA table_info(managed_account)")}
+        if "protocol" not in endpoint_columns:
+            _execute_schema(connection, _SCHEMA_V9_PROTOCOL_ADDITION)
+        if "allowed_from_addresses_json" not in account_columns:
+            _execute_schema(connection, _SCHEMA_V9_ALLOWED_SENDERS_ADDITION)
 
     @staticmethod
     def _migrate_to_current_schema(connection: sqlite3.Connection) -> None:
@@ -910,7 +953,7 @@ class ManagedCatalog:
                 _validate_managed_invariants(connection)
                 connection.commit()
                 return
-            _validate_managed_schema(connection, _migration_schema(version))
+            _validate_migration_schema(connection, version)
             if version == 3:
                 _execute_schema(connection, _SCHEMA_V4_ADDITIONS)
             if version < 5:
@@ -921,7 +964,10 @@ class ManagedCatalog:
                 _execute_schema(connection, _SCHEMA_V7_ADDITIONS)
             if version < 8:
                 _execute_schema(connection, _SCHEMA_V8_ADDITIONS)
-            _execute_schema(connection, _SCHEMA_V9_ADDITIONS)
+            if version == 9:
+                ManagedCatalog._migrate_v9_columns(connection)
+            else:
+                _execute_schema(connection, _SCHEMA_V9_ADDITIONS)
             _validate_managed_schema(connection, _SCHEMA)
             _validate_managed_invariants(connection)
             updated = connection.execute(

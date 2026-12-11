@@ -530,28 +530,32 @@ platform-selected secret binding, and the operational projection. On Linux and
 Windows, any copy, snapshot, or backup of this database includes plaintext values
 from `managed_secret`; protect every copy with private access equivalent to the
 original and never treat the catalog as a non-secret database. Schema v3, v4,
-v5, v6, and v7 catalogs migrate automatically to v8 on the first catalog access. The
+v5, v6, v7, v8, and v9 catalogs migrate automatically to v10 on the first catalog access. The
 transaction preserves accounts, policy, bindings, secrets, and revisions; it adds
 default-disabled local PGP/MIME decryption. Sources before v7 also receive
 a nullable To-only address field in the metadata cache. Sources before v6
 receive default-disabled protocol access. Sources before v5 also receive all five global
 mutation grants, inheriting account overrides, and an unset draft mailbox. A v3
 source additionally receives empty account tag mappings and the disabled
-attachment-content policy. Exact schema and invariant checks finish before v9
+attachment-content policy. Exact schema and invariant checks finish before v10
 is recorded; failure leaves the original version intact. Other unsupported
 versions, corrupt storage, and insecure storage fail closed. Legacy TOML,
 environment, and keyring sources remain supported through explicit import. In
 legacy mode, an unavailable or unsafe operational database produces a bounded
 warning and the metadata query uses its bounded IMAP fallback instead.
 
-### Upgrading a managed catalog to v9
+### Upgrading a managed catalog to v10
 
-Managed v3/v4/v5/v6/v7/v8 catalogs migrate transactionally to v9. POP3 protocol
-selection is added to endpoint rows with IMAP as the compatibility default.
-Local PGP/MIME decryption remains disabled unless explicitly configured. In upgrades from before v7, the To-only cache field
-starts as unknown and local To queries refetch missing headers. Legacy operational databases at v1 or v6 receive the same
-cache-field migration. Account grants and other configuration remain intact.
-Migration never reads credential values.
+Managed v3/v4/v5/v6/v7/v8/v9 catalogs migrate transactionally to v10. The
+v9 compatibility migration accepts catalogs produced by the earlier POP3
+protocol addition, the earlier allowed-sender addition, or both additions, and
+adds whichever column is missing. POP3 protocol selection is added to endpoint
+rows with IMAP as the compatibility default. Local PGP/MIME decryption remains
+disabled unless explicitly configured. In upgrades from before v7, the To-only
+cache field starts as unknown and local To queries refetch missing headers.
+Legacy operational databases at v1 or v6 receive the same cache-field
+migration. Account grants and other configuration remain intact. Migration
+never reads credential values.
 
 1. Stop every MCP, UI, and CLI process using the selected catalog before opening
    it with the new application. Even an inspection command can trigger migration.
@@ -562,7 +566,7 @@ Migration never reads credential values.
 3. Upgrade UI, CLI, and MCP together to the same release, then restart each MCP
    client. Do not leave an older process sharing the newly migrated catalog.
 
-Versions that only understand v3/v4/v5/v6/v7/v8 cannot open v9. Downgrading only the package
+Versions that only understand v3/v4/v5/v6/v7/v8/v9 cannot open v10. Downgrading only the package
 is therefore insufficient: stop the new processes and restore the matching
 pre-upgrade catalog and bootstrap with the older application. This restores
 local configuration to the backup point, not provider-side email effects or
